@@ -16,12 +16,22 @@ OxVersion ox_version(void);
 
 typedef struct OxAppDesc {
   const char *title;
+  const char *identifier;
   i32 width, height;
-  bool hidden;
+  bool resizable, fullscreen, hidden;
+  SDL_GPUPresentMode present_mode;
+  i32 update_hz;
+  void *(*init)(void);
+  void (*update)(void *state);
+  void (*draw)(void *state);
+  void (*shutdown)(void *state);
 } OxAppDesc;
 
 SDL_Window *ox_window(void);
 SDL_GPUDevice *ox_gpu(void);
+f32 ox_delta(void);
+f64 ox_time(void);
+f32 ox_alpha(void);
 
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc);
 void ox_sdl_app_quit(SDL_AppResult result);

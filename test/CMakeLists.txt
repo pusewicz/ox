@@ -12,6 +12,7 @@ if(NOT EMSCRIPTEN)
   set_target_properties(ox_app_test PROPERTIES
     C_EXTENSIONS OFF
     COMPILE_WARNING_AS_ERROR ON)
+  target_include_directories(ox_app_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_link_libraries(ox_app_test PRIVATE ox ox_options)
   add_test(NAME ox_app_test COMMAND ox_app_test)
   set_tests_properties(ox_app_test PROPERTIES
