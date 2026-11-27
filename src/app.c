@@ -26,7 +26,7 @@ typedef struct App {
   u64 previous_ns;
   u64 accumulator_ns;
   u64 updates;
-  SDL_Mutex *events_lock;
+  SDL_Mutex *lock;
   SDL_Window *window;
   SDL_GPUDevice *gpu;
   EventBuffer queued_events;
@@ -62,8 +62,10 @@ void ox_fail(const char *format, ...) {
   SDL_vsnprintf(message, sizeof message, format, arguments);
   va_end(arguments);
   SDL_LogCritical(SDL_LOG_CATEGORY_APPLICATION, "%s", message);
+  SDL_LockMutex(app.lock);
   if (SDL_CompareAndSwapAtomicInt(&app.result, SDL_APP_CONTINUE, SDL_APP_FAILURE))
     SDL_strlcpy(app.fail_message, message, sizeof app.fail_message);
+  SDL_UnlockMutex(app.lock);
 }
 
 static SDL_AppResult app_result(void) { return (SDL_AppResult)SDL_GetAtomicInt(&app.result); }
@@ -106,9 +108,9 @@ SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
   if (!SDL_SetAppMetadata(app.title, nullptr, desc.identifier))
     return fail_start("set the app metadata");
 
-  app.events_lock = SDL_CreateMutex();
-  if (app.events_lock == nullptr)
-    return fail_start("create the event lock");
+  app.lock = SDL_CreateMutex();
+  if (app.lock == nullptr)
+    return fail_start("create the App lock");
 
   app.video = SDL_InitSubSystem(SDL_INIT_VIDEO);
   if (!app.video)
@@ -188,20 +190,20 @@ SDL_AppResult ox_sdl_app_event(const SDL_Event *event) {
     }
     return app_result();
   }
-  SDL_LockMutex(app.events_lock);
+  SDL_LockMutex(app.lock);
   const bool queued = push_event(&app.queued_events, event);
-  SDL_UnlockMutex(app.events_lock);
+  SDL_UnlockMutex(app.lock);
   if (!queued)
     ox_fail("ox: no memory for event %" PRIu32, event->type);
   return app_result();
 }
 
 static void process_events(void) {
-  SDL_LockMutex(app.events_lock);
+  SDL_LockMutex(app.lock);
   const EventBuffer events = app.queued_events;
   app.queued_events = app.frame_events;
   app.frame_events = events;
-  SDL_UnlockMutex(app.events_lock);
+  SDL_UnlockMutex(app.lock);
 
   for (isize i = 0; i < app.frame_events.count; i++) {
     const SDL_Event *event = &app.frame_events.items[i];
@@ -270,8 +272,13 @@ void ox_sdl_app_quit([[maybe_unused]] SDL_AppResult result) {
   require_main_thread();
   if (app.init_ran && app.desc.shutdown != nullptr)
     app.desc.shutdown(app.state);
-  if (app_result() == SDL_APP_FAILURE && !app.desc.hidden)
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, app.title, app.fail_message, app.window);
+  char fail_message[ox_countof(app.fail_message)] = {};
+  SDL_LockMutex(app.lock);
+  const bool failed = app_result() == SDL_APP_FAILURE;
+  SDL_strlcpy(fail_message, app.fail_message, sizeof fail_message);
+  SDL_UnlockMutex(app.lock);
+  if (failed && !app.desc.hidden)
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, app.title, fail_message, app.window);
   if (app.gpu != nullptr) {
     SDL_WaitForGPUIdle(app.gpu);
     if (app.claimed)
@@ -284,6 +291,6 @@ void ox_sdl_app_quit([[maybe_unused]] SDL_AppResult result) {
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
   SDL_free(app.queued_events.items);
   SDL_free(app.frame_events.items);
-  SDL_DestroyMutex(app.events_lock);
+  SDL_DestroyMutex(app.lock);
   app = (App){};
 }
