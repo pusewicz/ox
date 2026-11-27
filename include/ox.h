@@ -14,4 +14,16 @@ typedef struct OxVersion {
 
 OxVersion ox_version(void);
 
+typedef struct OxAppDesc {
+  const char *title;
+  i32 width, height;
+  bool hidden;
+} OxAppDesc;
+
+SDL_Window *ox_window(void);
+SDL_GPUDevice *ox_gpu(void);
+
+SDL_AppResult ox_sdl_app_init(OxAppDesc desc);
+void ox_sdl_app_quit(SDL_AppResult result);
+
 #endif

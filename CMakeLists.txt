@@ -68,7 +68,7 @@ FetchContent_Declare(SDL3
   EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(SDL3)
 
-add_library(ox src/ox.c)
+add_library(ox src/app.c src/ox.c)
 add_library(ox::ox ALIAS ox)
 set_target_properties(ox PROPERTIES
   C_EXTENSIONS OFF

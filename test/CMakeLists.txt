@@ -7,6 +7,18 @@ target_compile_definitions(ox_test PRIVATE
 target_link_libraries(ox_test PRIVATE ox ox_options)
 add_test(NAME ox_test COMMAND ox_test)
 
+if(NOT EMSCRIPTEN)
+  add_executable(ox_app_test ox_app_test.c)
+  set_target_properties(ox_app_test PROPERTIES
+    C_EXTENSIONS OFF
+    COMPILE_WARNING_AS_ERROR ON)
+  target_link_libraries(ox_app_test PRIVATE ox ox_options)
+  add_test(NAME ox_app_test COMMAND ox_app_test)
+  set_tests_properties(ox_app_test PROPERTIES
+    ENVIRONMENT "SDL_ASSERT=abort;LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp:print_suppressions=0"
+    TIMEOUT 60)
+endif()
+
 function(ox_add_compile_fail name pattern)
   add_library(ox_compile_fail_${name} OBJECT EXCLUDE_FROM_ALL
     compile_fail/${name}.c)

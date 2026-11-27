@@ -1,0 +1,7 @@
+leak:libvulkan.so
+leak:libvulkan_lvp.so
+leak:libgallium
+leak:libLLVM
+leak:libX11.so
+leak:libxcb.so
+leak:libdbus-1.so

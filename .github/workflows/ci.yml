@@ -19,6 +19,7 @@ env:
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
     libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev
     libdrm-dev libgbm-dev
+  GPU_TEST_PACKAGES: mesa-vulkan-drivers libvulkan1 xvfb xauth
 
 jobs:
   lint:
@@ -62,7 +63,7 @@ jobs:
         shell: bash
         run: |
           apt-get update
-          read -ra packages <<< "$SDL_BUILD_PACKAGES"
+          read -ra packages <<< "$SDL_BUILD_PACKAGES $GPU_TEST_PACKAGES"
           apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Build and test
         env:
@@ -71,7 +72,7 @@ jobs:
           for preset in debug sanitize release; do
             cmake --preset "$preset"
             cmake --build --preset "$preset"
-            ctest --preset "$preset"
+            xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset "$preset"
           done
 
   linux-clang:
@@ -87,7 +88,7 @@ jobs:
       - name: Install SDL build packages
         run: |
           sudo apt-get update
-          read -ra packages <<< "$SDL_BUILD_PACKAGES"
+          read -ra packages <<< "$SDL_BUILD_PACKAGES $GPU_TEST_PACKAGES"
           sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Install LLVM
         env:
@@ -104,7 +105,7 @@ jobs:
           for preset in debug sanitize release; do
             cmake --preset "$preset"
             cmake --build --preset "$preset"
-            ctest --preset "$preset"
+            xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset "$preset"
           done
 
   macos:
