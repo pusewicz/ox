@@ -1,18 +1,8 @@
+#include "check.h"
 #include "ox.h"
 
 #include <stdio.h>
 #include <string.h>
-
-static int failures = 0;
-
-static void check(bool condition, const char *expression, const char *file, int line) {
-  if (condition)
-    return;
-  fprintf(stderr, "%s:%d: check failed: %s\n", file, line, expression);
-  failures++;
-}
-
-#define CHECK(expression) check((expression), #expression, __FILE__, __LINE__)
 
 static void test_version_string_matches_project_version(void) {
   CHECK(strcmp(OX_VERSION_STRING, OX_TEST_PROJECT_VERSION) == 0);
@@ -35,5 +25,5 @@ int main(void) {
   test_version_string_matches_project_version();
   test_version_parts_match_version_string();
   test_runtime_version_matches_header();
-  return failures == 0 ? 0 : 1;
+  return check_failures() == 0 ? 0 : 1;
 }

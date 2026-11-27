@@ -17,6 +17,9 @@ before you change the architecture, and do not edit it unless the user asks.
 - `include/`: public headers. `src/`: library code. `test/`: tests.
 - `test/compile_fail/`: files that must not compile. A CTest builds each one
   and checks for the expected diagnostic. clang-tidy skips them.
+- `test/gate/`: fixture that proves the allocation gate fails. The gate
+  (`cmake/check_allocation_calls.cmake`) is a CTest. It rejects C library
+  allocation calls in all `ox` objects except `src/heap.c`.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks

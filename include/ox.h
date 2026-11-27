@@ -1,6 +1,7 @@
 #ifndef OX_H
 #define OX_H
 
+#include "ox/memory.h"
 #include "ox/version.h"
 
 typedef struct OxVersion {

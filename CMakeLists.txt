@@ -4,6 +4,16 @@ project(ox VERSION 0.1.0 LANGUAGES C)
 option(OX_BUILD_TESTS "Build ox tests" ${PROJECT_IS_TOP_LEVEL})
 option(OX_SANITIZE "Build with ASan and UBSan" OFF)
 
+set(OX_DEBUG AUTO CACHE STRING "ox debug checks: AUTO (on in the Debug config), ON, or OFF")
+set_property(CACHE OX_DEBUG PROPERTY STRINGS AUTO ON OFF)
+if(OX_DEBUG STREQUAL "AUTO")
+  set(ox_debug "$<CONFIG:Debug>")
+elseif(OX_DEBUG)
+  set(ox_debug 1)
+else()
+  set(ox_debug 0)
+endif()
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU"
@@ -43,7 +53,12 @@ endif()
 configure_file(cmake/version.h.in
   ${PROJECT_BINARY_DIR}/include/ox/version.h @ONLY)
 
-add_library(ox src/ox.c)
+add_library(ox
+  src/fatal.c
+  src/heap.c
+  src/memory.c
+  src/ox.c
+  src/tracer.c)
 add_library(ox::ox ALIAS ox)
 set_target_properties(ox PROPERTIES
   C_EXTENSIONS OFF
@@ -51,6 +66,7 @@ set_target_properties(ox PROPERTIES
 target_include_directories(ox PUBLIC
   ${PROJECT_SOURCE_DIR}/include
   ${PROJECT_BINARY_DIR}/include)
+target_compile_definitions(ox PUBLIC OX_DEBUG=${ox_debug})
 target_link_libraries(ox PRIVATE ox_options)
 
 if(OX_BUILD_TESTS)
