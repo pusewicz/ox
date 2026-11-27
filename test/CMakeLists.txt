@@ -26,6 +26,7 @@ ox_add_compile_fail(countof_pointer "ox_countof needs an array")
 
 file(GLOB ox_lint_fail_sources CONFIGURE_DEPENDS lint_fail/*.c)
 add_library(ox_lint_fail OBJECT EXCLUDE_FROM_ALL ${ox_lint_fail_sources})
+set_target_properties(ox_lint_fail PROPERTIES C_EXTENSIONS OFF)
 target_include_directories(ox_lint_fail SYSTEM PRIVATE lint_system)
 target_link_libraries(ox_lint_fail PRIVATE ox ox_options)
 
