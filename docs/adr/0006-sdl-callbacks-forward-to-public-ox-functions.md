@@ -9,4 +9,6 @@ not call these functions.
   `SDL_main.h`, and not all platforms use it.
 - ox does not define the SDL callbacks in the library. On Windows, a shared
   library cannot call `ox_main` in the executable.
-- Tests call the public functions to step an App one Frame at a time.
+- Tests call `ox_sdl_app_init`, `ox_sdl_app_event` and `ox_sdl_app_quit`
+  directly. They step each Frame through the internal `ox__app_iterate`,
+  which takes the time as an argument.
