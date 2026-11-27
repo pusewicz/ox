@@ -56,7 +56,7 @@ module Repository
   end
 
   def staged_unformatted_files
-    staged_files.select { c_file?(it) }.reject do |path|
+    staged_files.select { |path| c_file?(path) }.reject do |path|
       blob = git("show", ":#{path}")
       _, status = Open3.capture2e("clang-format", "--dry-run", "-Werror", "--assume-filename=#{path}", stdin_data: blob)
       status.success?

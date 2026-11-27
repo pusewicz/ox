@@ -20,9 +20,9 @@ unless unformatted.empty?
 end
 
 exit 1 if failed
-exit 0 unless Repository.staged_files.any? { Repository.code_file?(it) }
+exit 0 unless Repository.staged_files.any? { |path| Repository.code_file?(path) }
 
-unstaged = Repository.unstaged_files.select { Repository.code_file?(it) }
+unstaged = Repository.unstaged_files.select { |path| Repository.code_file?(path) }
 unless unstaged.empty?
   warn unstaged
   warn "These code or build files differ from the index, so `rake check` would not test the commit. Stage or stash them."
