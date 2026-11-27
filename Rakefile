@@ -1,4 +1,8 @@
+require "open3"
+
 C_GLOB = "{include,src,test}/**/*.{c,h}"
+LINT_FAIL_GLOB = "test/lint_fail/*.c"
+CLANG_TIDY = %w[clang-tidy --quiet --experimental-custom-checks -p build/debug].freeze
 
 def c_files = Dir.glob(C_GLOB)
 
@@ -47,9 +51,16 @@ namespace :format do
   end
 end
 
-desc "Run clang-tidy over C sources"
+desc "Run clang-tidy over C sources, and check that each lint_fail file fails"
 task lint: "build:debug" do
-  sh "clang-tidy", "--quiet", "-p", "build/debug", *Dir.glob("{src,test}/**/*.c").grep_v(%r{\Atest/compile_fail/})
+  sh(*CLANG_TIDY, *Dir.glob("{src,test}/**/*.c").grep_v(%r{\Atest/(?:compile_fail|lint_fail)/}))
+  Dir.glob(LINT_FAIL_GLOB).each do |path|
+    out, status = Open3.capture2e(*CLANG_TIDY, path)
+    diagnostics = out.lines.grep(/: (?:error|warning): /)
+    next if !status.success? && diagnostics.one? && diagnostics.first.include?("[custom-scalar-types,")
+
+    abort "#{path}: clang-tidy must report exactly one custom-scalar-types error. It reported:\n#{out}"
+  end
 end
 
 desc "Format check, lint, tests and sanitized tests"

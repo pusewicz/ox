@@ -17,6 +17,10 @@ before you change the architecture, and do not edit it unless the user asks.
 - `include/`: public headers. `src/`: library code. `test/`: tests.
 - `test/compile_fail/`: files that must not compile. A CTest builds each one
   and checks for the expected diagnostic. clang-tidy skips them.
+- `test/lint_fail/`: files that must not pass lint. `rake lint` runs clang-tidy
+  on each one and checks for exactly one `custom-scalar-types` error.
+- `test/lint_pass/`: system macros and system headers that lint must accept.
+- `test/lint_system/`: a fake system header for the lint fixtures.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks
@@ -49,6 +53,9 @@ before you change the architecture, and do not edit it unless the user asks.
 ## Rules
 
 - Write tests first. Each change is verified by `rake check` before it is done.
+- Use the types in `include/ox/types.h` (`docs/adr/0002`). `rake lint` rejects
+  `int`, `size_t`, `uint32_t` and the other C names. `char`, `bool` and `void`
+  are permitted.
 - Never bypass hooks.
 
 ## Agent skills

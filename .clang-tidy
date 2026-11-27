@@ -14,6 +14,27 @@ Checks: >
   -readability-braces-around-statements,
   -readability-identifier-length,
   -readability-magic-numbers,
-  -readability-function-cognitive-complexity
+  -readability-function-cognitive-complexity,
+  custom-*
 WarningsAsErrors: '*'
 HeaderFilterRegex: '(include|src|test)/'
+CustomChecks:
+  - Name: scalar-types
+    Query: |
+      let banned typeLoc(
+        unless(qualifiedTypeLoc()),
+        anyOf(
+          loc(qualType(builtinType(), unless(anyOf(asString("_Bool"), asString("void"), asString("char"))))),
+          loc(typedefType(hasDeclaration(namedDecl(matchesName("^::(u?int(_least|_fast)?(8|16|32|64)_t|u?int(max|ptr)_t|s?size_t|ptrdiff_t)$")))))
+        )
+      )
+      match typeLoc(
+        anyOf(banned, qualifiedTypeLoc(hasUnqualifiedLoc(banned))),
+        unless(hasAncestor(decl(isImplicit()))),
+        unless(isExpansionInFileMatching("(^|/)include/ox/types[.]h$")),
+        unless(allOf(hasAncestor(functionDecl(hasAnyName("main"))), unless(hasAncestor(stmt()))))
+      ).bind("type")
+    Diagnostic:
+      - BindName: type
+        Message: Use an ox type from ox/types.h.
+        Level: Warning
