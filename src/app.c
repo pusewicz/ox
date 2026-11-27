@@ -231,6 +231,8 @@ SDL_AppResult ox__app_iterate(u64 now_ns) {
   return app_result();
 }
 
+SDL_AppResult ox_sdl_app_iterate(void) { return ox__app_iterate(SDL_GetTicksNS()); }
+
 void ox_sdl_app_quit([[maybe_unused]] SDL_AppResult result) {
   if (app.init_ran && app.desc.shutdown != nullptr)
     app.desc.shutdown(app.state);

@@ -28,6 +28,8 @@ typedef struct OxAppDesc {
   void (*shutdown)(void *state);
 } OxAppDesc;
 
+OxAppDesc ox_main(i32 argc, char *argv[]);
+
 void ox_quit(void);
 void ox_fail(SDL_PRINTF_FORMAT_STRING const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 SDL_Window *ox_window(void);
@@ -37,6 +39,7 @@ f64 ox_time(void);
 f32 ox_alpha(void);
 
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc);
+SDL_AppResult ox_sdl_app_iterate(void);
 SDL_AppResult ox_sdl_app_event(const SDL_Event *event);
 void ox_sdl_app_quit(SDL_AppResult result);
 
