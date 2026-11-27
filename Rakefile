@@ -49,7 +49,7 @@ end
 
 desc "Run clang-tidy over C sources"
 task lint: "build:debug" do
-  sh "clang-tidy", "--quiet", "-p", "build/debug", *Dir.glob("{src,test}/**/*.c")
+  sh "clang-tidy", "--quiet", "-p", "build/debug", *Dir.glob("{src,test}/**/*.c").grep_v(%r{\Atest/compile_fail/})
 end
 
 desc "Format check, lint, tests and sanitized tests"
