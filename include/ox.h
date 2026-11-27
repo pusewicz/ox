@@ -27,6 +27,8 @@ typedef struct OxAppDesc {
   void (*shutdown)(void *state);
 } OxAppDesc;
 
+void ox_quit(void);
+void ox_fail(SDL_PRINTF_FORMAT_STRING const char *format, ...) SDL_PRINTF_VARARG_FUNC(1);
 SDL_Window *ox_window(void);
 SDL_GPUDevice *ox_gpu(void);
 f32 ox_delta(void);

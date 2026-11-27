@@ -188,6 +188,71 @@ static void test_update_hz_sets_the_update_length(void) {
   ox_sdl_app_quit(SDL_APP_SUCCESS);
 }
 
+static void quit_in_update(void *state) {
+  record_update(state);
+  ox_quit();
+}
+
+static void fail_in_update(void *state) {
+  record_update(state);
+  ox_fail("broken %d", 7);
+}
+
+static void *fail_in_init(void) {
+  ox_fail("no save file");
+  return record_init();
+}
+
+typedef struct LogRecord {
+  SDL_LogPriority priority;
+  char message[64];
+} LogRecord;
+
+static LogRecord last_log;
+
+static void record_log([[maybe_unused]] void *userdata, [[maybe_unused]] i32 category,
+                       SDL_LogPriority priority, const char *message) {
+  last_log.priority = priority;
+  SDL_strlcpy(last_log.message, message, sizeof last_log.message);
+}
+
+static void test_quit_ends_the_app_after_the_current_frame(void) {
+  OxAppDesc desc = recording_desc();
+  desc.update = quit_in_update;
+  CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_SUCCESS);
+  CHECK(recorder.draw_calls == 1);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+  CHECK(recorder.shutdown_calls == 1);
+}
+
+static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
+  SDL_LogOutputFunction previous_output = nullptr;
+  void *previous_userdata = nullptr;
+  SDL_GetLogOutputFunction(&previous_output, &previous_userdata);
+  SDL_SetLogOutputFunction(record_log, nullptr);
+  last_log = (LogRecord){};
+  OxAppDesc desc = recording_desc();
+  desc.update = fail_in_update;
+  CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_FAILURE);
+  CHECK(recorder.draw_calls == 1);
+  CHECK(last_log.priority == SDL_LOG_PRIORITY_CRITICAL);
+  CHECK(strcmp(last_log.message, "broken 7") == 0);
+  ox_sdl_app_quit(SDL_APP_FAILURE);
+  CHECK(recorder.shutdown_calls == 1);
+  SDL_SetLogOutputFunction(previous_output, previous_userdata);
+}
+
+static void test_fail_in_init_fails_init_and_still_shuts_down(void) {
+  OxAppDesc desc = recording_desc();
+  desc.init = fail_in_init;
+  CHECK(ox_sdl_app_init(desc) == SDL_APP_FAILURE);
+  ox_sdl_app_quit(SDL_APP_FAILURE);
+  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.wrong_state_calls == 0);
+}
+
 int main(void) {
   SDL_SetMainReady();
   test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device();
@@ -200,5 +265,8 @@ int main(void) {
   test_frames_run_updates_for_the_elapsed_time_up_to_a_quarter_second();
   test_game_time_moves_only_with_updates();
   test_update_hz_sets_the_update_length();
+  test_quit_ends_the_app_after_the_current_frame();
+  test_fail_logs_the_message_and_ends_the_app_with_failure();
+  test_fail_in_init_fails_init_and_still_shuts_down();
   return failures == 0 ? 0 : 1;
 }
