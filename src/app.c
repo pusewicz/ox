@@ -3,6 +3,7 @@
 static constexpr i32 default_width = 1280;
 static constexpr i32 default_height = 720;
 static constexpr i32 default_update_hz = 60;
+static constexpr u64 ns_per_second = SDL_NS_PER_SECOND;
 static constexpr u64 frame_limit_ns = SDL_MS_TO_NS(250);
 static constexpr isize first_event_capacity = 64;
 
@@ -19,32 +20,42 @@ typedef struct EventBuffer {
 } EventBuffer;
 
 typedef struct App {
-  OxAppDesc desc;
   const char *title;
-  SDL_AtomicInt result;
-  char fail_message[512];
   void *state;
-  bool init_ran;
-  i32 update_hz;
   u64 update_ns;
-  bool started;
   u64 previous_ns;
   u64 accumulator_ns;
   u64 updates;
   SDL_Mutex *events_lock;
-  EventBuffer queued_events;
-  EventBuffer frame_events;
-  bool video;
   SDL_Window *window;
   SDL_GPUDevice *gpu;
+  EventBuffer queued_events;
+  EventBuffer frame_events;
+  OxAppDesc desc;
+  SDL_AtomicInt result;
+  i32 update_hz;
+  bool created;
+  bool init_ran;
+  bool started;
+  bool video;
   bool claimed;
+  char fail_message[512];
 } App;
 
 static App app;
+static thread_local bool in_lifecycle_event;
 
-void ox_quit(void) { SDL_CompareAndSwapAtomicInt(&app.result, SDL_APP_CONTINUE, SDL_APP_SUCCESS); }
+static void require_main_thread(void) {
+  SDL_assert(app.created && SDL_IsMainThread() && !in_lifecycle_event);
+}
+
+void ox_quit(void) {
+  SDL_assert(app.created);
+  SDL_CompareAndSwapAtomicInt(&app.result, SDL_APP_CONTINUE, SDL_APP_SUCCESS);
+}
 
 void ox_fail(const char *format, ...) {
+  SDL_assert(app.created);
   char message[ox_countof(app.fail_message)];
   va_list arguments;
   va_start(arguments, format);
@@ -57,15 +68,30 @@ void ox_fail(const char *format, ...) {
 
 static SDL_AppResult app_result(void) { return (SDL_AppResult)SDL_GetAtomicInt(&app.result); }
 
-SDL_Window *ox_window(void) { return app.window; }
+SDL_Window *ox_window(void) {
+  require_main_thread();
+  return app.window;
+}
 
-SDL_GPUDevice *ox_gpu(void) { return app.gpu; }
+SDL_GPUDevice *ox_gpu(void) {
+  require_main_thread();
+  return app.gpu;
+}
 
-f32 ox_delta(void) { return 1.0F / (f32)app.update_hz; }
+f32 ox_delta(void) {
+  require_main_thread();
+  return 1.0F / (f32)app.update_hz;
+}
 
-f64 ox_time(void) { return (f64)app.updates / (f64)app.update_hz; }
+f64 ox_time(void) {
+  require_main_thread();
+  return (f64)app.updates / (f64)app.update_hz;
+}
 
-f32 ox_alpha(void) { return (f32)((f64)app.accumulator_ns / (f64)app.update_ns); }
+f32 ox_alpha(void) {
+  require_main_thread();
+  return (f32)((f64)app.accumulator_ns / (f64)app.update_ns);
+}
 
 static SDL_AppResult fail_start(const char *step) {
   ox_fail("ox: could not %s: %s", step, SDL_GetError());
@@ -73,6 +99,8 @@ static SDL_AppResult fail_start(const char *step) {
 }
 
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
+  SDL_assert(!app.created && SDL_IsMainThread());
+  app.created = true;
   app.desc = desc;
   app.title = desc.title != nullptr ? desc.title : "ox";
   if (!SDL_SetAppMetadata(app.title, nullptr, desc.identifier))
@@ -116,7 +144,7 @@ SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
     return fail_start("set the swapchain parameters");
 
   app.update_hz = desc.update_hz != 0 ? desc.update_hz : default_update_hz;
-  app.update_ns = SDL_NS_PER_SECOND / (u64)app.update_hz;
+  app.update_ns = ns_per_second / (u64)app.update_hz;
   if (desc.init != nullptr)
     app.state = desc.init();
   app.init_ran = true;
@@ -151,9 +179,13 @@ static bool push_event(EventBuffer *buffer, const SDL_Event *event) {
 }
 
 SDL_AppResult ox_sdl_app_event(const SDL_Event *event) {
+  SDL_assert(app.created);
   if (is_lifecycle_event(event->type)) {
-    if (app.desc.event != nullptr)
+    if (app.desc.event != nullptr) {
+      in_lifecycle_event = true;
       app.desc.event(app.state, event);
+      in_lifecycle_event = false;
+    }
     return app_result();
   }
   SDL_LockMutex(app.events_lock);
@@ -207,6 +239,7 @@ static void render_frame(void) {
 }
 
 SDL_AppResult ox__app_iterate(u64 now_ns) {
+  require_main_thread();
   process_events();
 
   if (app.started) {
@@ -234,6 +267,7 @@ SDL_AppResult ox__app_iterate(u64 now_ns) {
 SDL_AppResult ox_sdl_app_iterate(void) { return ox__app_iterate(SDL_GetTicksNS()); }
 
 void ox_sdl_app_quit([[maybe_unused]] SDL_AppResult result) {
+  require_main_thread();
   if (app.init_ran && app.desc.shutdown != nullptr)
     app.desc.shutdown(app.state);
   if (app_result() == SDL_APP_FAILURE && !app.desc.hidden)

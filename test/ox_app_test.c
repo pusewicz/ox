@@ -8,6 +8,8 @@
 
 #include <string.h>
 
+static constexpr u64 second_ns = SDL_NS_PER_SECOND;
+
 static void test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device(void) {
   CHECK(ox_sdl_app_init((OxAppDesc){.hidden = true}) == SDL_APP_CONTINUE);
   i32 width = 0;
@@ -165,7 +167,7 @@ static bool near(f64 value, f64 expected, f64 tolerance) {
 
 static void test_the_first_frame_runs_one_update(void) {
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 1);
   CHECK(recorder.draw_calls == 1);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
@@ -173,11 +175,11 @@ static void test_the_first_frame_runs_one_update(void) {
 
 static void test_frames_run_updates_for_the_elapsed_time_up_to_a_quarter_second(void) {
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
-  const u64 start = SDL_NS_PER_SECOND;
+  const u64 start = second_ns;
   CHECK(ox__app_iterate(start) == SDL_APP_CONTINUE);
   CHECK(ox__app_iterate(start + SDL_MS_TO_NS(34)) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 3);
-  CHECK(ox__app_iterate(start + SDL_MS_TO_NS(34) + SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(start + SDL_MS_TO_NS(34) + second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 18);
   CHECK(recorder.draw_calls == 3);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
@@ -185,7 +187,7 @@ static void test_frames_run_updates_for_the_elapsed_time_up_to_a_quarter_second(
 
 static void test_game_time_moves_only_with_updates(void) {
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
-  const u64 start = SDL_NS_PER_SECOND;
+  const u64 start = second_ns;
   CHECK(ox__app_iterate(start) == SDL_APP_CONTINUE);
   CHECK(near(recorder.first_update_time, 0.0, 1e-9));
   CHECK(near(recorder.draw_time, 0.0166667, 1e-6));
@@ -201,7 +203,7 @@ static void test_update_hz_sets_the_update_length(void) {
   OxAppDesc desc = recording_desc();
   desc.update_hz = 30;
   CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
-  const u64 start = SDL_NS_PER_SECOND;
+  const u64 start = second_ns;
   CHECK(ox__app_iterate(start) == SDL_APP_CONTINUE);
   CHECK(ox__app_iterate(start + SDL_MS_TO_NS(34)) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 2);
@@ -254,7 +256,7 @@ static void test_quit_ends_the_app_after_the_current_frame(void) {
   OxAppDesc desc = recording_desc();
   desc.update = quit_in_update;
   CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_SUCCESS);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_SUCCESS);
   CHECK(recorder.draw_calls == 1);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
   CHECK(recorder.shutdown_calls == 1);
@@ -265,7 +267,7 @@ static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
   OxAppDesc desc = recording_desc();
   desc.update = fail_in_update;
   CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_FAILURE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_FAILURE);
   CHECK(recorder.draw_calls == 1);
   CHECK(last_log.priority == SDL_LOG_PRIORITY_CRITICAL);
   CHECK(strcmp(last_log.message, "broken 7") == 0);
@@ -287,7 +289,7 @@ static void test_an_event_reaches_the_game_before_the_updates_of_the_next_frame(
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
   CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_KEY_DOWN}) == SDL_APP_CONTINUE);
   CHECK(recorder.event_calls == 0);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.event_calls == 1);
   CHECK(recorder.last_event_type == SDL_EVENT_KEY_DOWN);
   CHECK(strcmp(recorder.order, "eud") == 0);
@@ -304,7 +306,7 @@ static void test_an_event_from_another_thread_reaches_the_game_on_the_main_threa
   SDL_Thread *thread = SDL_CreateThread(send_event_from_thread, "ox_test_events", nullptr);
   CHECK(thread != nullptr);
   SDL_WaitThread(thread, nullptr);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.last_event_type == SDL_EVENT_USER);
   CHECK(recorder.event_thread == SDL_GetCurrentThreadID());
   ox_sdl_app_quit(SDL_APP_SUCCESS);
@@ -316,7 +318,7 @@ static void test_a_lifecycle_event_reaches_the_game_immediately(void) {
         SDL_APP_CONTINUE);
   CHECK(recorder.event_calls == 1);
   CHECK(recorder.last_event_type == SDL_EVENT_WILL_ENTER_BACKGROUND);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.event_calls == 1);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
 }
@@ -324,7 +326,7 @@ static void test_a_lifecycle_event_reaches_the_game_immediately(void) {
 static void test_a_quit_event_ends_the_app_after_the_game_sees_it(void) {
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
   CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_QUIT}) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_SUCCESS);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_SUCCESS);
   CHECK(recorder.last_event_type == SDL_EVENT_QUIT);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
   CHECK(recorder.shutdown_calls == 1);
@@ -347,15 +349,60 @@ static void test_a_gpu_device_failure_fails_init_without_game_callbacks(void) {
 
 static void test_a_new_app_after_quit_starts_again_from_zero(void) {
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
   ox_quit();
   ox_sdl_app_quit(SDL_APP_SUCCESS);
   CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(5 * SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(5 * second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 1);
   CHECK(near(recorder.draw_time, 0.0166667, 1e-6));
   ox_sdl_app_quit(SDL_APP_SUCCESS);
 }
+
+#if SDL_ASSERT_LEVEL >= 2
+static SDL_AtomicInt assertion_count;
+
+static SDL_AssertState count_assertion([[maybe_unused]] const SDL_AssertData *data,
+                                       [[maybe_unused]] void *userdata) {
+  SDL_AddAtomicInt(&assertion_count, 1);
+  return SDL_ASSERTION_IGNORE;
+}
+
+static i32 read_time_from_thread([[maybe_unused]] void *data) {
+  (void)ox_time();
+  return 0;
+}
+
+static void read_window_in_event([[maybe_unused]] void *state,
+                                 [[maybe_unused]] const SDL_Event *event) {
+  (void)ox_window();
+}
+
+static void test_wrong_use_fails_an_assertion(void) {
+  void *previous_userdata = nullptr;
+  const SDL_AssertionHandler previous_handler = SDL_GetAssertionHandler(&previous_userdata);
+  SDL_SetAssertionHandler(count_assertion, nullptr);
+  SDL_SetAtomicInt(&assertion_count, 0);
+
+  (void)ox_window();
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 1);
+
+  CHECK(ox_sdl_app_init((OxAppDesc){.hidden = true, .event = read_window_in_event}) ==
+        SDL_APP_CONTINUE);
+  (void)ox_window();
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 1);
+
+  SDL_Thread *thread = SDL_CreateThread(read_time_from_thread, "ox_test_assert", nullptr);
+  SDL_WaitThread(thread, nullptr);
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 2);
+
+  CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_LOW_MEMORY}) == SDL_APP_CONTINUE);
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 3);
+
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+  SDL_SetAssertionHandler(previous_handler, previous_userdata);
+}
+#endif
 
 int main(void) {
   SDL_SetMainReady();
@@ -378,5 +425,8 @@ int main(void) {
   test_a_quit_event_ends_the_app_after_the_game_sees_it();
   test_a_gpu_device_failure_fails_init_without_game_callbacks();
   test_a_new_app_after_quit_starts_again_from_zero();
+#if SDL_ASSERT_LEVEL >= 2
+  test_wrong_use_fails_an_assertion();
+#endif
   return failures == 0 ? 0 : 1;
 }
