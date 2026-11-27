@@ -1,6 +1,8 @@
 #ifndef OX_H
 #define OX_H
 
+#include <SDL3/SDL.h>
+
 #include "ox/types.h"
 #include "ox/version.h"
 

@@ -43,6 +43,31 @@ endif()
 configure_file(cmake/version.h.in
   ${PROJECT_BINARY_DIR}/include/ox/version.h @ONLY)
 
+foreach(variable CPATH C_INCLUDE_PATH)
+  string(REPLACE ":" ";" directories "$ENV{${variable}}")
+  foreach(directory IN LISTS directories)
+    if(EXISTS "${directory}/SDL3/SDL.h")
+      message(FATAL_ERROR
+        "${variable} contains ${directory}, which has SDL3 headers. The compiler "
+        "searches it before the SDL that ox fetches. Unset ${variable}.")
+    endif()
+  endforeach()
+endforeach()
+
+include(FetchContent)
+set(SDL_SHARED OFF)
+set(SDL_STATIC ON)
+set(SDL_TEST_LIBRARY OFF)
+set(SDL_TESTS OFF)
+set(SDL_EXAMPLES OFF)
+set(SDL_INSTALL OFF)
+FetchContent_Declare(SDL3
+  URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz
+  URL_HASH SHA256=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+  SYSTEM
+  EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(SDL3)
+
 add_library(ox src/ox.c)
 add_library(ox::ox ALIAS ox)
 set_target_properties(ox PROPERTIES
@@ -51,6 +76,7 @@ set_target_properties(ox PROPERTIES
 target_include_directories(ox PUBLIC
   ${PROJECT_SOURCE_DIR}/include
   ${PROJECT_BINARY_DIR}/include)
+target_link_libraries(ox PUBLIC SDL3::SDL3-static)
 target_link_libraries(ox PRIVATE ox_options)
 
 if(OX_BUILD_TESTS)
