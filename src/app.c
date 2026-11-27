@@ -102,6 +102,7 @@ static SDL_AppResult fail_start(const char *step) {
 
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
   SDL_assert(!app.created && SDL_IsMainThread());
+  SDL_assert(desc.width >= 0 && desc.height >= 0 && desc.update_hz >= 0);
   app.created = true;
   app.desc = desc;
   app.title = desc.title != nullptr ? desc.title : "ox";
@@ -145,7 +146,7 @@ SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
                                      present_mode))
     return fail_start("set the swapchain parameters");
 
-  app.update_hz = desc.update_hz != 0 ? desc.update_hz : default_update_hz;
+  app.update_hz = desc.update_hz > 0 ? desc.update_hz : default_update_hz;
   app.update_ns = ns_per_second / (u64)app.update_hz;
   if (desc.init != nullptr)
     app.state = desc.init();

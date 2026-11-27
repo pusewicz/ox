@@ -21,7 +21,7 @@ if(NOT EMSCRIPTEN)
     set_target_properties(ox_program_${program} PROPERTIES
       C_EXTENSIONS OFF
       COMPILE_WARNING_AS_ERROR ON)
-    target_link_libraries(ox_program_${program} PRIVATE ox ox_options)
+    target_link_libraries(ox_program_${program} PRIVATE ox)
   endforeach()
   add_test(NAME ox_program_quit_exits_with_0
     COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:ox_program_quit> -DEXPECTED=0

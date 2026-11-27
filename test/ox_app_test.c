@@ -398,7 +398,14 @@ static void test_wrong_use_fails_an_assertion(void) {
 
   CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_LOW_MEMORY}) == SDL_APP_CONTINUE);
   CHECK(SDL_GetAtomicInt(&assertion_count) == 3);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
 
+  OxAppDesc desc = recording_desc();
+  desc.update_hz = -1;
+  CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 4);
+  CHECK(ox__app_iterate(second_ns) == SDL_APP_CONTINUE);
+  CHECK(recorder.update_calls == 1);
   ox_sdl_app_quit(SDL_APP_SUCCESS);
   SDL_SetAssertionHandler(previous_handler, previous_userdata);
 }

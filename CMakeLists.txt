@@ -76,6 +76,7 @@ set_target_properties(ox PROPERTIES
 target_include_directories(ox PUBLIC
   ${PROJECT_SOURCE_DIR}/include
   ${PROJECT_BINARY_DIR}/include)
+target_compile_features(ox PUBLIC c_std_23)
 target_link_libraries(ox PUBLIC SDL3::SDL3-static)
 target_link_libraries(ox PRIVATE ox_options)
 
