@@ -120,11 +120,12 @@ jobs:
         env:
           LLVM: ${{ matrix.llvm }}
         run: |
-          mkdir -p "$RUNNER_TEMP/llvm"
-          curl -sSfL -o "$RUNNER_TEMP/llvm.tar.xz" \
+          cd "$RUNNER_TEMP"
+          mkdir -p llvm
+          curl -sSfL -o llvm.tar.xz \
             "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM/clang+llvm-$LLVM-x86_64-pc-windows-msvc.tar.xz"
-          tar -xJf "$RUNNER_TEMP/llvm.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/llvm"
-          cygpath -w "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+          tar --force-local -xJf llvm.tar.xz --strip-components=1 -C llvm
+          cygpath -w "$PWD/llvm/bin" >> "$GITHUB_PATH"
       - name: Build and test
         shell: pwsh
         env:

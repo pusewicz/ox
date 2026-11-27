@@ -15,6 +15,8 @@ before you change the architecture, and do not edit it unless the user asks.
 ## Layout
 
 - `include/`: public headers. `src/`: library code. `test/`: tests.
+- `test/compile_fail/`: files that must not compile. A CTest builds each one
+  and checks for the expected diagnostic. clang-tidy skips them.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks

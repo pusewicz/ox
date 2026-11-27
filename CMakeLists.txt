@@ -29,6 +29,7 @@ target_compile_options(ox_options INTERFACE
   -Wpedantic
   -Wconversion
   -Wshadow
+  -Wundef
   -Wstrict-prototypes
   -Wmissing-prototypes)
 if(OX_SANITIZE)
