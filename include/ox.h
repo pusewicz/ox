@@ -22,6 +22,7 @@ typedef struct OxAppDesc {
   SDL_GPUPresentMode present_mode;
   i32 update_hz;
   void *(*init)(void);
+  void (*event)(void *state, const SDL_Event *event);
   void (*update)(void *state);
   void (*draw)(void *state);
   void (*shutdown)(void *state);
@@ -36,6 +37,7 @@ f64 ox_time(void);
 f32 ox_alpha(void);
 
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc);
+SDL_AppResult ox_sdl_app_event(const SDL_Event *event);
 void ox_sdl_app_quit(SDL_AppResult result);
 
 #endif

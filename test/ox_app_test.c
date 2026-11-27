@@ -73,9 +73,19 @@ typedef struct Recorder {
   f64 draw_time;
   f32 draw_alpha;
   f32 draw_delta;
+  i32 event_calls;
+  u32 last_event_type;
+  SDL_ThreadID event_thread;
+  char order[16];
+  isize order_length;
 } Recorder;
 
 static Recorder recorder;
+
+static void record_order(char step) {
+  if (recorder.order_length < ox_countof(recorder.order) - 1)
+    recorder.order[recorder.order_length++] = step;
+}
 
 static void record_state(void *state) {
   if (state != &recorder)
@@ -92,6 +102,7 @@ static void record_update(void *state) {
   if (recorder.update_calls == 0)
     recorder.first_update_time = ox_time();
   recorder.update_calls++;
+  record_order('u');
 }
 
 static void record_draw(void *state) {
@@ -100,6 +111,15 @@ static void record_draw(void *state) {
   recorder.draw_alpha = ox_alpha();
   recorder.draw_delta = ox_delta();
   recorder.draw_calls++;
+  record_order('d');
+}
+
+static void record_event(void *state, const SDL_Event *event) {
+  record_state(state);
+  recorder.event_calls++;
+  recorder.last_event_type = event->type;
+  recorder.event_thread = SDL_GetCurrentThreadID();
+  record_order('e');
 }
 
 static void record_shutdown(void *state) {
@@ -112,6 +132,7 @@ static OxAppDesc recording_desc(void) {
   return (OxAppDesc){
       .hidden = true,
       .init = record_init,
+      .event = record_event,
       .update = record_update,
       .draw = record_draw,
       .shutdown = record_shutdown,
@@ -253,6 +274,53 @@ static void test_fail_in_init_fails_init_and_still_shuts_down(void) {
   CHECK(recorder.wrong_state_calls == 0);
 }
 
+static void test_an_event_reaches_the_game_before_the_updates_of_the_next_frame(void) {
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_KEY_DOWN}) == SDL_APP_CONTINUE);
+  CHECK(recorder.event_calls == 0);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(recorder.event_calls == 1);
+  CHECK(recorder.last_event_type == SDL_EVENT_KEY_DOWN);
+  CHECK(strcmp(recorder.order, "eud") == 0);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+}
+
+static i32 send_event_from_thread([[maybe_unused]] void *data) {
+  ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_USER});
+  return 0;
+}
+
+static void test_an_event_from_another_thread_reaches_the_game_on_the_main_thread(void) {
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  SDL_Thread *thread = SDL_CreateThread(send_event_from_thread, "ox_test_events", nullptr);
+  CHECK(thread != nullptr);
+  SDL_WaitThread(thread, nullptr);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(recorder.last_event_type == SDL_EVENT_USER);
+  CHECK(recorder.event_thread == SDL_GetCurrentThreadID());
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+}
+
+static void test_a_lifecycle_event_reaches_the_game_immediately(void) {
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_WILL_ENTER_BACKGROUND}) ==
+        SDL_APP_CONTINUE);
+  CHECK(recorder.event_calls == 1);
+  CHECK(recorder.last_event_type == SDL_EVENT_WILL_ENTER_BACKGROUND);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(recorder.event_calls == 1);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+}
+
+static void test_a_quit_event_ends_the_app_after_the_game_sees_it(void) {
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  CHECK(ox_sdl_app_event(&(SDL_Event){.type = SDL_EVENT_QUIT}) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_SUCCESS);
+  CHECK(recorder.last_event_type == SDL_EVENT_QUIT);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+  CHECK(recorder.shutdown_calls == 1);
+}
+
 int main(void) {
   SDL_SetMainReady();
   test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device();
@@ -268,5 +336,9 @@ int main(void) {
   test_quit_ends_the_app_after_the_current_frame();
   test_fail_logs_the_message_and_ends_the_app_with_failure();
   test_fail_in_init_fails_init_and_still_shuts_down();
+  test_an_event_reaches_the_game_before_the_updates_of_the_next_frame();
+  test_an_event_from_another_thread_reaches_the_game_on_the_main_thread();
+  test_a_lifecycle_event_reaches_the_game_immediately();
+  test_a_quit_event_ends_the_app_after_the_game_sees_it();
   return failures == 0 ? 0 : 1;
 }
