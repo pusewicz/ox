@@ -7,14 +7,31 @@ target_compile_definitions(ox_test PRIVATE
 target_link_libraries(ox_test PRIVATE ox ox_options)
 add_test(NAME ox_test COMMAND ox_test)
 
-add_library(ox_compile_fail_undef OBJECT EXCLUDE_FROM_ALL
-  compile_fail/undef.c)
-set_target_properties(ox_compile_fail_undef PROPERTIES
+function(ox_add_compile_fail name pattern)
+  add_library(ox_compile_fail_${name} OBJECT EXCLUDE_FROM_ALL
+    compile_fail/${name}.c)
+  set_target_properties(ox_compile_fail_${name} PROPERTIES
+    C_EXTENSIONS OFF
+    COMPILE_WARNING_AS_ERROR ON)
+  target_link_libraries(ox_compile_fail_${name} PRIVATE ox ox_options)
+  add_test(NAME ox_compile_fail_${name}
+    COMMAND ${CMAKE_COMMAND} --build ${PROJECT_BINARY_DIR}
+      --target ox_compile_fail_${name})
+  set_tests_properties(ox_compile_fail_${name} PROPERTIES
+    PASS_REGULAR_EXPRESSION "${pattern}")
+endfunction()
+
+ox_add_compile_fail(undef "is not defined, evaluates to")
+ox_add_compile_fail(countof_pointer "ox_countof needs an array")
+
+file(GLOB ox_lint_fail_sources CONFIGURE_DEPENDS lint_fail/*.c)
+add_library(ox_lint_fail OBJECT EXCLUDE_FROM_ALL ${ox_lint_fail_sources})
+target_include_directories(ox_lint_fail SYSTEM PRIVATE lint_system)
+target_link_libraries(ox_lint_fail PRIVATE ox ox_options)
+
+add_library(ox_lint_pass OBJECT lint_pass/system_macros.c)
+set_target_properties(ox_lint_pass PROPERTIES
   C_EXTENSIONS OFF
   COMPILE_WARNING_AS_ERROR ON)
-target_link_libraries(ox_compile_fail_undef PRIVATE ox_options)
-add_test(NAME ox_compile_fail_undef
-  COMMAND ${CMAKE_COMMAND} --build ${PROJECT_BINARY_DIR}
-    --target ox_compile_fail_undef)
-set_tests_properties(ox_compile_fail_undef PROPERTIES
-  PASS_REGULAR_EXPRESSION "is not defined, evaluates to")
+target_include_directories(ox_lint_pass SYSTEM PRIVATE lint_system)
+target_link_libraries(ox_lint_pass PRIVATE ox ox_options)
