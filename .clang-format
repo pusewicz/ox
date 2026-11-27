@@ -1,0 +1,5 @@
+Language: C
+BasedOnStyle: LLVM
+ColumnLimit: 100
+RemoveBracesLLVM: true
+InsertNewlineAtEOF: true

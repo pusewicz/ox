@@ -1,0 +1,157 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  LLVM_LINT: 23.1.6
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Install LLVM
+        run: |
+          mkdir -p "$RUNNER_TEMP/llvm"
+          curl -sSfL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_LINT/LLVM-$LLVM_LINT-Linux-X64.tar.xz" \
+            | tar -xJ --strip-components=1 -C "$RUNNER_TEMP/llvm"
+          echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+      - run: rake format:check lint
+        env:
+          CC: clang
+
+  linux-gcc:
+    name: Linux GCC ${{ matrix.gcc }}
+    runs-on: ubuntu-24.04
+    container:
+      image: gcc:${{ matrix.gcc }}-trixie
+      options: --cap-add SYS_PTRACE
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: ["15", "16"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - name: Build and test
+        env:
+          CC: gcc
+        run: |
+          for preset in debug sanitize release; do
+            cmake --preset "$preset"
+            cmake --build --preset "$preset"
+            ctest --preset "$preset"
+          done
+
+  linux-clang:
+    name: Linux Clang ${{ matrix.llvm }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        llvm: ["20.1.8", "23.1.6"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - name: Install LLVM
+        env:
+          LLVM: ${{ matrix.llvm }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/llvm"
+          curl -sSfL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM/LLVM-$LLVM-Linux-X64.tar.xz" \
+            | tar -xJ --strip-components=1 -C "$RUNNER_TEMP/llvm"
+          echo "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+      - name: Build and test
+        env:
+          CC: clang
+        run: |
+          for preset in debug sanitize release; do
+            cmake --preset "$preset"
+            cmake --build --preset "$preset"
+            ctest --preset "$preset"
+          done
+
+  macos:
+    name: macOS Apple Clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - name: Build and test
+        env:
+          CC: clang
+        run: |
+          clang --version
+          for preset in debug sanitize release; do
+            cmake --preset "$preset"
+            cmake --build --preset "$preset"
+            ctest --preset "$preset"
+          done
+
+  windows:
+    name: Windows clang-cl ${{ matrix.llvm }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        llvm: ["20.1.8", "23.1.6"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install LLVM
+        shell: bash
+        env:
+          LLVM: ${{ matrix.llvm }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/llvm"
+          curl -sSfL -o "$RUNNER_TEMP/llvm.tar.xz" \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM/clang+llvm-$LLVM-x86_64-pc-windows-msvc.tar.xz"
+          tar -xJf "$RUNNER_TEMP/llvm.tar.xz" --strip-components=1 -C "$RUNNER_TEMP/llvm"
+          cygpath -w "$RUNNER_TEMP/llvm/bin" >> "$GITHUB_PATH"
+      - name: Build and test
+        shell: pwsh
+        env:
+          CC: clang-cl
+        run: |
+          clang-cl --version
+          foreach ($preset in "debug", "release") {
+            cmake --preset $preset -DCMAKE_LINKER=lld-link
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            cmake --build --preset $preset
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ctest --preset $preset
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+  web:
+    name: Web Emscripten
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/get-cmake@v4.5.1
+      - uses: mymindstorm/setup-emsdk@v16
+        with:
+          version: 7.0.1
+      - name: Build and test
+        run: |
+          emcc --version
+          cmake --preset web
+          cmake --build --preset web
+          ctest --preset web

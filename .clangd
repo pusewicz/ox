@@ -1,0 +1,10 @@
+CompileFlags:
+  CompilationDatabase: build/debug
+  Add:
+    - -std=c23
+---
+If:
+  PathMatch: .*\.h
+CompileFlags:
+  Add:
+    - -xc-header

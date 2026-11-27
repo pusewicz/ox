@@ -1,0 +1,32 @@
+#!/usr/bin/env ruby
+
+require_relative "../tools/hooks/repository"
+
+Dir.chdir(Repository.root)
+failed = false
+
+markers = Repository.staged_marker_lines
+unless markers.empty?
+  warn markers
+  warn "Staged lines carry #{Repository::MARKER}. Update the comment, delete the marker, and stage again."
+  failed = true
+end
+
+unformatted = Repository.staged_unformatted_files
+unless unformatted.empty?
+  warn unformatted
+  warn "Staged C is not formatted. Run `rake format` and stage again."
+  failed = true
+end
+
+exit 1 if failed
+exit 0 unless Repository.staged_files.any? { Repository.code_file?(it) }
+
+unstaged = Repository.unstaged_files.select { Repository.code_file?(it) }
+unless unstaged.empty?
+  warn unstaged
+  warn "These code or build files differ from the index, so `rake check` would not test the commit. Stage or stash them."
+  exit 1
+end
+
+exit 1 unless system("rake", "check")
