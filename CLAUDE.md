@@ -9,7 +9,10 @@ before you change the architecture, and do not edit it unless the user asks.
 - `rake build`, `rake test`: debug build and tests.
 - `rake sanitize`: tests under ASan and UBSan.
 - `rake format`, `rake format:check`: clang-format.
-- `rake lint`: clang-tidy, warnings are errors.
+- `rake lint`: clang-tidy, warnings are errors. It runs `lint:sources` and
+  `lint:fixtures`.
+- `rake lint:fixtures`: clang-tidy on each `test/lint_fail/` file, with one
+  result line for each file.
 - `rake check`: all of the above. The commit hook and the Stop hook run it.
 
 ## Layout
