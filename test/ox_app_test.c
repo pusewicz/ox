@@ -237,6 +237,19 @@ static void record_log([[maybe_unused]] void *userdata, [[maybe_unused]] i32 cat
   SDL_strlcpy(last_log.message, message, sizeof last_log.message);
 }
 
+static SDL_LogOutputFunction previous_log_output;
+static void *previous_log_userdata;
+
+static void start_log_capture(void) {
+  SDL_GetLogOutputFunction(&previous_log_output, &previous_log_userdata);
+  SDL_SetLogOutputFunction(record_log, nullptr);
+  last_log = (LogRecord){};
+}
+
+static void stop_log_capture(void) {
+  SDL_SetLogOutputFunction(previous_log_output, previous_log_userdata);
+}
+
 static void test_quit_ends_the_app_after_the_current_frame(void) {
   OxAppDesc desc = recording_desc();
   desc.update = quit_in_update;
@@ -248,11 +261,7 @@ static void test_quit_ends_the_app_after_the_current_frame(void) {
 }
 
 static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
-  SDL_LogOutputFunction previous_output = nullptr;
-  void *previous_userdata = nullptr;
-  SDL_GetLogOutputFunction(&previous_output, &previous_userdata);
-  SDL_SetLogOutputFunction(record_log, nullptr);
-  last_log = (LogRecord){};
+  start_log_capture();
   OxAppDesc desc = recording_desc();
   desc.update = fail_in_update;
   CHECK(ox_sdl_app_init(desc) == SDL_APP_CONTINUE);
@@ -262,7 +271,7 @@ static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
   CHECK(strcmp(last_log.message, "broken 7") == 0);
   ox_sdl_app_quit(SDL_APP_FAILURE);
   CHECK(recorder.shutdown_calls == 1);
-  SDL_SetLogOutputFunction(previous_output, previous_userdata);
+  stop_log_capture();
 }
 
 static void test_fail_in_init_fails_init_and_still_shuts_down(void) {
@@ -321,6 +330,33 @@ static void test_a_quit_event_ends_the_app_after_the_game_sees_it(void) {
   CHECK(recorder.shutdown_calls == 1);
 }
 
+static void test_a_gpu_device_failure_fails_init_without_game_callbacks(void) {
+  SDL_SetHint(SDL_HINT_GPU_DRIVER, "ox_no_such_driver");
+  start_log_capture();
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_FAILURE);
+  stop_log_capture();
+  SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+  CHECK(last_log.priority == SDL_LOG_PRIORITY_CRITICAL);
+  CHECK(strstr(last_log.message, "GPU device") != nullptr);
+  ox_sdl_app_quit(SDL_APP_FAILURE);
+  CHECK(recorder.init_calls == 0);
+  CHECK(recorder.shutdown_calls == 0);
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+}
+
+static void test_a_new_app_after_quit_starts_again_from_zero(void) {
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  ox_quit();
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+  CHECK(ox_sdl_app_init(recording_desc()) == SDL_APP_CONTINUE);
+  CHECK(ox__app_iterate(5 * SDL_NS_PER_SECOND) == SDL_APP_CONTINUE);
+  CHECK(recorder.update_calls == 1);
+  CHECK(near(recorder.draw_time, 0.0166667, 1e-6));
+  ox_sdl_app_quit(SDL_APP_SUCCESS);
+}
+
 int main(void) {
   SDL_SetMainReady();
   test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device();
@@ -340,5 +376,7 @@ int main(void) {
   test_an_event_from_another_thread_reaches_the_game_on_the_main_thread();
   test_a_lifecycle_event_reaches_the_game_immediately();
   test_a_quit_event_ends_the_app_after_the_game_sees_it();
+  test_a_gpu_device_failure_fails_init_without_game_callbacks();
+  test_a_new_app_after_quit_starts_again_from_zero();
   return failures == 0 ? 0 : 1;
 }

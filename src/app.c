@@ -67,19 +67,24 @@ f64 ox_time(void) { return (f64)app.updates / (f64)app.update_hz; }
 
 f32 ox_alpha(void) { return (f32)((f64)app.accumulator_ns / (f64)app.update_ns); }
 
+static SDL_AppResult fail_start(const char *step) {
+  ox_fail("ox: could not %s: %s", step, SDL_GetError());
+  return SDL_APP_FAILURE;
+}
+
 SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
   app.desc = desc;
   app.title = desc.title != nullptr ? desc.title : "ox";
   if (!SDL_SetAppMetadata(app.title, nullptr, desc.identifier))
-    return SDL_APP_FAILURE;
+    return fail_start("set the app metadata");
 
   app.events_lock = SDL_CreateMutex();
   if (app.events_lock == nullptr)
-    return SDL_APP_FAILURE;
+    return fail_start("create the event lock");
 
   app.video = SDL_InitSubSystem(SDL_INIT_VIDEO);
   if (!app.video)
-    return SDL_APP_FAILURE;
+    return fail_start("start SDL video");
 
   SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
   if (desc.resizable)
@@ -91,24 +96,24 @@ SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
   app.window = SDL_CreateWindow(app.title, desc.width != 0 ? desc.width : default_width,
                                 desc.height != 0 ? desc.height : default_height, flags);
   if (app.window == nullptr)
-    return SDL_APP_FAILURE;
+    return fail_start("create the window");
 
   app.gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
                                     SDL_GPU_SHADERFORMAT_MSL,
                                 gpu_debug, nullptr);
   if (app.gpu == nullptr)
-    return SDL_APP_FAILURE;
+    return fail_start("create the GPU device");
 
   app.claimed = SDL_ClaimWindowForGPUDevice(app.gpu, app.window);
   if (!app.claimed)
-    return SDL_APP_FAILURE;
+    return fail_start("claim the window for the GPU device");
 
   SDL_GPUPresentMode present_mode = desc.present_mode;
   if (!SDL_WindowSupportsGPUPresentMode(app.gpu, app.window, present_mode))
     present_mode = SDL_GPU_PRESENTMODE_VSYNC;
   if (!SDL_SetGPUSwapchainParameters(app.gpu, app.window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR,
                                      present_mode))
-    return SDL_APP_FAILURE;
+    return fail_start("set the swapchain parameters");
 
   app.update_hz = desc.update_hz != 0 ? desc.update_hz : default_update_hz;
   app.update_ns = SDL_NS_PER_SECOND / (u64)app.update_hz;
@@ -176,6 +181,31 @@ static void process_events(void) {
   app.frame_events.count = 0;
 }
 
+static void render_frame(void) {
+  SDL_GPUCommandBuffer *commands = SDL_AcquireGPUCommandBuffer(app.gpu);
+  if (commands == nullptr) {
+    ox_fail("ox: could not acquire a GPU command buffer: %s", SDL_GetError());
+    return;
+  }
+  SDL_GPUTexture *swapchain = nullptr;
+  if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands, app.window, &swapchain, nullptr, nullptr)) {
+    ox_fail("ox: could not acquire the swapchain texture: %s", SDL_GetError());
+    SDL_CancelGPUCommandBuffer(commands);
+    return;
+  }
+  if (swapchain != nullptr) {
+    const SDL_GPUColorTargetInfo target = {
+        .texture = swapchain,
+        .clear_color = {.r = 0.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F},
+        .load_op = SDL_GPU_LOADOP_CLEAR,
+        .store_op = SDL_GPU_STOREOP_STORE,
+    };
+    SDL_EndGPURenderPass(SDL_BeginGPURenderPass(commands, &target, 1, nullptr));
+  }
+  if (!SDL_SubmitGPUCommandBuffer(commands))
+    ox_fail("ox: could not submit the GPU command buffer: %s", SDL_GetError());
+}
+
 SDL_AppResult ox__app_iterate(u64 now_ns) {
   process_events();
 
@@ -197,6 +227,7 @@ SDL_AppResult ox__app_iterate(u64 now_ns) {
 
   if (app.desc.draw != nullptr)
     app.desc.draw(app.state);
+  render_frame();
   return app_result();
 }
 
