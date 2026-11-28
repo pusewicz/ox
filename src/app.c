@@ -213,8 +213,8 @@ SDL_AppResult ox_sdl_app_iterate(void *appstate) {
 
 void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
   require_main_thread();
-  if (app.init_ran && app.desc.shutdown != nullptr)
-    app.desc.shutdown(appstate);
+  if (app.init_ran && app.desc.quit != nullptr)
+    app.desc.quit(appstate);
   char fail_message[ox_countof(app.fail_message)] = {};
   SDL_LockMutex(app.lock);
   const bool failed = app_result() == SDL_APP_FAILURE;

@@ -78,7 +78,7 @@ typedef struct Recorder {
   i32 init_calls;
   i32 update_calls;
   i32 draw_calls;
-  i32 shutdown_calls;
+  i32 quit_calls;
   i32 wrong_state_calls;
   f64 first_update_time;
   f64 draw_time;
@@ -134,9 +134,9 @@ static void record_event(void *state, const SDL_Event *event) {
   record_order('e');
 }
 
-static void record_shutdown(void *state) {
+static void record_quit(void *state) {
   record_state(state);
-  recorder.shutdown_calls++;
+  recorder.quit_calls++;
 }
 
 static OxAppDesc recording_desc(void) {
@@ -148,7 +148,7 @@ static OxAppDesc recording_desc(void) {
       .event = record_event,
       .update = record_update,
       .draw = record_draw,
-      .shutdown = record_shutdown,
+      .quit = record_quit,
   };
 }
 
@@ -164,7 +164,7 @@ static void test_init_gets_a_zeroed_game_state_that_each_callback_receives(void)
   CHECK(recorder.init_calls == 1);
   CHECK(recorder.update_calls == 7);
   CHECK(recorder.draw_calls == 2);
-  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.quit_calls == 1);
   CHECK(recorder.wrong_state_calls == 0);
 }
 
@@ -284,7 +284,7 @@ static void test_quit_ends_the_app_after_the_current_frame(void) {
   CHECK(ox__app_frame(appstate, second_ns) == SDL_APP_SUCCESS);
   CHECK(recorder.draw_calls == 1);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
-  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.quit_calls == 1);
 }
 
 static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
@@ -297,16 +297,16 @@ static void test_fail_logs_the_message_and_ends_the_app_with_failure(void) {
   CHECK(last_log.priority == SDL_LOG_PRIORITY_CRITICAL);
   CHECK(strcmp(last_log.message, "broken 7") == 0);
   ox_sdl_app_quit(appstate, SDL_APP_FAILURE);
-  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.quit_calls == 1);
   stop_log_capture();
 }
 
-static void test_fail_in_init_fails_init_and_still_shuts_down(void) {
+static void test_fail_in_init_fails_init_and_still_calls_quit(void) {
   OxAppDesc desc = recording_desc();
   desc.init = fail_in_init;
   CHECK(ox_sdl_app_init(&appstate, desc) == SDL_APP_FAILURE);
   ox_sdl_app_quit(appstate, SDL_APP_FAILURE);
-  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.quit_calls == 1);
   CHECK(recorder.wrong_state_calls == 0);
 }
 
@@ -325,7 +325,7 @@ static void test_a_quit_event_ends_the_app_after_the_game_sees_it(void) {
   CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_QUIT}) == SDL_APP_SUCCESS);
   CHECK(recorder.last_event_type == SDL_EVENT_QUIT);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
-  CHECK(recorder.shutdown_calls == 1);
+  CHECK(recorder.quit_calls == 1);
 }
 
 static void test_a_gpu_device_failure_fails_init_without_game_callbacks(void) {
@@ -338,7 +338,7 @@ static void test_a_gpu_device_failure_fails_init_without_game_callbacks(void) {
   CHECK(strstr(last_log.message, "GPU device") != nullptr);
   ox_sdl_app_quit(appstate, SDL_APP_FAILURE);
   CHECK(recorder.init_calls == 0);
-  CHECK(recorder.shutdown_calls == 0);
+  CHECK(recorder.quit_calls == 0);
   CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
 }
@@ -425,7 +425,7 @@ int main(void) {
   test_update_hz_sets_the_update_length();
   test_quit_ends_the_app_after_the_current_frame();
   test_fail_logs_the_message_and_ends_the_app_with_failure();
-  test_fail_in_init_fails_init_and_still_shuts_down();
+  test_fail_in_init_fails_init_and_still_calls_quit();
   test_an_event_reaches_the_game_when_sdl_sends_it();
   test_a_quit_event_ends_the_app_after_the_game_sees_it();
   test_a_gpu_device_failure_fails_init_without_game_callbacks();

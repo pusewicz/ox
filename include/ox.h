@@ -26,7 +26,7 @@ typedef struct OxAppDesc {
   void (*event)(void *state, const SDL_Event *event);
   void (*update)(void *state);
   void (*draw)(void *state);
-  void (*shutdown)(void *state);
+  void (*quit)(void *state);
 } OxAppDesc;
 
 OxAppDesc ox_main(i32 argc, char *argv[]);
