@@ -2,7 +2,7 @@ require "open3"
 
 module Repository
   C_PATTERN = %r{\A(?:include|src|test)/.+\.[ch]\z}
-  BUILD_PATTERN = %r{\A(?:(?:.+/)?CMakeLists\.txt|cmake/.+|test/fixtures/.+|CMakePresets\.json|Rakefile|\.clang-format|\.clang-tidy)\z}
+  BUILD_PATTERN = %r{\A(?:(?:.+/)?CMakeLists\.txt|cmake/.+|test/fixtures/.+|tools/.+\.rb|CMakePresets\.json|Rakefile|\.clang-format|\.clang-tidy)\z}
   MARKER = "TODO-UPDATE-COMMENT"
   MARKER_EXEMPT = %r{\A(?:tools/hooks/|\.githooks/|.+\.md\z)}
 

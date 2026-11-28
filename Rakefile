@@ -32,6 +32,32 @@ end
   end
 end
 
+namespace :test do
+  desc "Run the minitest tests of the Ruby tools"
+  task :tools do
+    sh "ruby", "-w", "-e", "ARGV.each { require File.expand_path(it) }", *Dir.glob("tools/test/**/*_test.rb").sort
+  end
+
+  desc "Build the debug preset and run the suites of the staged files"
+  task staged: "build:debug" do
+    require "json"
+    require_relative "tools/hooks/repository"
+    require_relative "tools/hooks/test_selection"
+
+    listing, status = Open3.capture2("ctest", "--preset", "debug", "--show-only=json-v1")
+    abort "ctest --show-only failed." unless status.success?
+    existing = JSON.parse(listing)["tests"].filter_map { it["name"][/\A(\w+)\./, 1] }.uniq
+    suites = TestSelection.suites(Repository.staged_files, existing)
+    if suites.nil?
+      sh "ctest", "--preset", "debug", "--stop-on-failure"
+    elsif suites.empty?
+      puts "The staged files have no tests."
+    else
+      sh "ctest", "--preset", "debug", "--stop-on-failure", "-R", "^(#{suites.join("|")})\\."
+    end
+  end
+end
+
 desc "Build the debug preset"
 task build: "build:debug"
 
@@ -79,5 +105,5 @@ end
 desc "Run clang-tidy over C sources and the lint_fail files"
 task lint: %w[lint:sources lint:fixtures]
 
-desc "Format check, lint, tests and sanitized tests"
-task check: %w[format:check lint test sanitize]
+desc "Format check, lint, tool tests, tests and sanitized tests"
+task check: %w[format:check lint test:tools test sanitize]

@@ -29,4 +29,5 @@ unless unstaged.empty?
   exit 1
 end
 
+exit 1 unless system("rake", "test:staged")
 exit 1 unless system("rake", "check")

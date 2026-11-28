@@ -13,7 +13,11 @@ before you change the architecture, and do not edit it unless the user asks.
   `lint:fixtures`.
 - `rake lint:fixtures`: clang-tidy on each `test/fixtures/lint_fail/` file,
   with one result line for each file.
+- `rake test:tools`: the minitest tests of the Ruby tools in `tools/test/`.
 - `rake check`: all of the above. The commit hook and the Stop hook run it.
+- `rake test:staged`: debug build, then only the suites of the staged files.
+  `tools/hooks/test_selection.rb` maps each file to a suite. A file with no
+  suite selects all tests.
 - `build/debug/test/ox_test --list`: the names of the tests.
   `build/debug/test/ox_test <suite>|<suite>.<test>...`: run only these tests.
   `ctest --preset debug -R '^types\.'` does the same through CTest.
@@ -44,12 +48,14 @@ before you change the architecture, and do not edit it unless the user asks.
 - `test/fixtures/test_helper/`: programs for the `test_helper.*` CTest tests,
   and their expected output in `expected/`.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
+- `tools/test/`: minitest tests of `tools/`. The paths mirror `tools/`.
 
 ## Hooks
 
 - `.githooks/pre-commit`: blocks `TODO-UPDATE-COMMENT` markers and unformatted
   staged C. When code or build files are staged, it refuses unstaged or
-  untracked code, then runs `rake check`.
+  untracked code. Then it runs `rake test:staged`, which stops at the first
+  failure, and then `rake check`.
 - `.claude/hooks/format.rb` (PostToolUse): formats each C file you edit.
 - `.claude/hooks/verify.rb` (Stop, SubagentStop): runs `rake check` when code or
   build files are dirty and their content changed since the last pass.
