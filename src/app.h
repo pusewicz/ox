@@ -3,6 +3,6 @@
 
 #include "ox.h"
 
-SDL_AppResult ox__app_iterate(u64 now_ns);
+SDL_AppResult ox__app_iterate(void *appstate, u64 now_ns);
 
 #endif

@@ -21,7 +21,6 @@ typedef struct EventBuffer {
 
 typedef struct App {
   const char *title;
-  void *state;
   u64 update_ns;
   u64 previous_ns;
   u64 accumulator_ns;
@@ -100,7 +99,7 @@ static SDL_AppResult fail_start(const char *step) {
   return SDL_APP_FAILURE;
 }
 
-SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
+SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   SDL_assert(!app.created && SDL_IsMainThread());
   SDL_assert(desc.width >= 0 && desc.height >= 0 && desc.update_hz >= 0);
   app.created = true;
@@ -149,7 +148,7 @@ SDL_AppResult ox_sdl_app_init(OxAppDesc desc) {
   app.update_hz = desc.update_hz > 0 ? desc.update_hz : default_update_hz;
   app.update_ns = ns_per_second / (u64)app.update_hz;
   if (desc.init != nullptr)
-    app.state = desc.init();
+    *appstate = desc.init();
   app.init_ran = true;
   return app_result();
 }
@@ -181,12 +180,12 @@ static bool push_event(EventBuffer *buffer, const SDL_Event *event) {
   return true;
 }
 
-SDL_AppResult ox_sdl_app_event(const SDL_Event *event) {
+SDL_AppResult ox_sdl_app_event(void *appstate, const SDL_Event *event) {
   SDL_assert(app.created);
   if (is_lifecycle_event(event->type)) {
     if (app.desc.event != nullptr) {
       in_lifecycle_event = true;
-      app.desc.event(app.state, event);
+      app.desc.event(appstate, event);
       in_lifecycle_event = false;
     }
     return app_result();
@@ -199,7 +198,7 @@ SDL_AppResult ox_sdl_app_event(const SDL_Event *event) {
   return app_result();
 }
 
-static void process_events(void) {
+static void process_events(void *appstate) {
   SDL_LockMutex(app.lock);
   const EventBuffer events = app.queued_events;
   app.queued_events = app.frame_events;
@@ -211,7 +210,7 @@ static void process_events(void) {
     if (event->type == SDL_EVENT_QUIT)
       ox_quit();
     if (app.desc.event != nullptr)
-      app.desc.event(app.state, event);
+      app.desc.event(appstate, event);
   }
   app.frame_events.count = 0;
 }
@@ -241,9 +240,9 @@ static void render_frame(void) {
     ox_fail("ox: could not submit the GPU command buffer: %s", SDL_GetError());
 }
 
-SDL_AppResult ox__app_iterate(u64 now_ns) {
+SDL_AppResult ox__app_iterate(void *appstate, u64 now_ns) {
   require_main_thread();
-  process_events();
+  process_events(appstate);
 
   if (app.started) {
     const u64 elapsed_ns = now_ns > app.previous_ns ? now_ns - app.previous_ns : 0;
@@ -256,23 +255,25 @@ SDL_AppResult ox__app_iterate(u64 now_ns) {
 
   while (app.accumulator_ns >= app.update_ns) {
     if (app.desc.update != nullptr)
-      app.desc.update(app.state);
+      app.desc.update(appstate);
     app.updates++;
     app.accumulator_ns -= app.update_ns;
   }
 
   if (app.desc.draw != nullptr)
-    app.desc.draw(app.state);
+    app.desc.draw(appstate);
   render_frame();
   return app_result();
 }
 
-SDL_AppResult ox_sdl_app_iterate(void) { return ox__app_iterate(SDL_GetTicksNS()); }
+SDL_AppResult ox_sdl_app_iterate(void *appstate) {
+  return ox__app_iterate(appstate, SDL_GetTicksNS());
+}
 
-void ox_sdl_app_quit([[maybe_unused]] SDL_AppResult result) {
+void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
   require_main_thread();
   if (app.init_ran && app.desc.shutdown != nullptr)
-    app.desc.shutdown(app.state);
+    app.desc.shutdown(appstate);
   char fail_message[ox_countof(app.fail_message)] = {};
   SDL_LockMutex(app.lock);
   const bool failed = app_result() == SDL_APP_FAILURE;

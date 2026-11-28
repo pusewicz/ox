@@ -38,9 +38,9 @@ f32 ox_delta(void);
 f64 ox_time(void);
 f32 ox_alpha(void);
 
-SDL_AppResult ox_sdl_app_init(OxAppDesc desc);
-SDL_AppResult ox_sdl_app_iterate(void);
-SDL_AppResult ox_sdl_app_event(const SDL_Event *event);
-void ox_sdl_app_quit(SDL_AppResult result);
+SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc);
+SDL_AppResult ox_sdl_app_iterate(void *appstate);
+SDL_AppResult ox_sdl_app_event(void *appstate, const SDL_Event *event);
+void ox_sdl_app_quit(void *appstate, SDL_AppResult result);
 
 #endif
