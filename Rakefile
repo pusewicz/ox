@@ -3,7 +3,7 @@ require "open3"
 $stdout.sync = true
 
 C_GLOB = "{include,src,test}/**/*.{c,h}"
-LINT_FAIL_GLOB = "test/lint_fail/*.c"
+LINT_FAIL_GLOB = "test/fixtures/lint_fail/*.c"
 CLANG_TIDY = %w[clang-tidy --quiet --experimental-custom-checks -p build/debug].freeze
 
 def c_files = Dir.glob(C_GLOB)
@@ -56,7 +56,7 @@ end
 namespace :lint do
   desc "Run clang-tidy over C sources"
   task sources: "build:debug" do
-    sh(*CLANG_TIDY, *Dir.glob("{src,test}/**/*.c").grep_v(%r{\Atest/(?:compile_fail|lint_fail)/}))
+    sh(*CLANG_TIDY, *Dir.glob("{src,test}/**/*.c").grep_v(%r{\Atest/fixtures/(?:compile_fail|lint_fail)/}))
   end
 
   desc "Check that each lint_fail file gives exactly one custom-scalar-types error"

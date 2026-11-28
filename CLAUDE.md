@@ -11,19 +11,24 @@ before you change the architecture, and do not edit it unless the user asks.
 - `rake format`, `rake format:check`: clang-format.
 - `rake lint`: clang-tidy, warnings are errors. It runs `lint:sources` and
   `lint:fixtures`.
-- `rake lint:fixtures`: clang-tidy on each `test/lint_fail/` file, with one
-  result line for each file.
+- `rake lint:fixtures`: clang-tidy on each `test/fixtures/lint_fail/` file,
+  with one result line for each file.
 - `rake check`: all of the above. The commit hook and the Stop hook run it.
 
 ## Layout
 
 - `include/`: public headers. `src/`: library code. `test/`: tests.
-- `test/compile_fail/`: files that must not compile. A CTest builds each one
-  and checks for the expected diagnostic. clang-tidy skips them.
-- `test/lint_fail/`: files that must not pass lint. `rake lint` runs clang-tidy
-  on each one and checks for exactly one `custom-scalar-types` error.
-- `test/lint_pass/`: system macros and system headers that lint must accept.
-- `test/lint_system/`: a fake system header for the lint fixtures.
+- `test/fixtures/`: fixtures. A fixture is an input with a known expected
+  result, such as a file that must not compile. It is never per-test setup
+  state.
+- `test/fixtures/compile_fail/`: files that must not compile. A CTest builds
+  each one and checks for the expected diagnostic. clang-tidy skips them.
+- `test/fixtures/lint_fail/`: files that must not pass lint. `rake lint` runs
+  clang-tidy on each one and checks for exactly one `custom-scalar-types`
+  error.
+- `test/fixtures/lint_pass/`: system macros and system headers that lint must
+  accept.
+- `test/fixtures/lint_system/`: a fake system header for the lint fixtures.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks
