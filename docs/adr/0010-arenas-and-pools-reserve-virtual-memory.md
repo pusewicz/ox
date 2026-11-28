@@ -16,8 +16,13 @@ is full.
   and pools. A zero field means the default.
 - The allocator is not in the desc. SDL accepts new memory functions only
   before its first allocation, and a hot reload unloads the code of the Game
-  library. So ox must install the allocator before any SDL call, from code
-  that is not in the Game library. Where it does this under ADR 0006 is open.
+  library.
+- SDL 3.4.20 makes no allocation before `SDL_AppInit` on Linux, macOS, Windows
+  or the web. On Windows, `SDL_RunApp` builds `argv` with `HeapAlloc`, so that
+  the app can still change the allocator. So `SDL_AppInit` in `ox/main.h`
+  installs the allocator as its first step, before it calls `ox_main`.
+- The allocator's functions are in code that the executable links: the Game's
+  file in normal builds, and the host in hot-reload builds.
 - WebAssembly has no virtual memory. On the web, `reserve` allocates the full
   size, so reserves there must be small.
 - ASan cannot see overflows inside a reserved range. Arenas poison their unused

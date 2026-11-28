@@ -163,9 +163,12 @@ Terms are in `GLOSSARY.md`.
   - A zero field means the default: SDL's allocator, or OS virtual memory. On
     the web, `reserve` uses malloc.
   - A test can make either level fail. A tracker can wrap both.
-  - The allocator is not in the desc. ox installs it before any SDL call, from
-    code that is not in the game library. Where it does this is open
-    (section 14).
+  - The allocator is not in the desc. `SDL_AppInit` in `ox/main.h` installs
+    it as its first step, before `ox_main` and before any other SDL call.
+    SDL makes no allocation before `SDL_AppInit` (ADR 0010).
+  - The allocator's functions are in code that the executable links: the
+    game's file in normal builds, and the host in hot-reload builds. A hot
+    reload never unloads them.
 - ox allocates the game state, zeroed, from a size in the desc, and gives it to
   each callback.
 - An asset lives from its first load until quit. A second load of the same path
@@ -294,8 +297,7 @@ Terms are in `GLOSSARY.md`.
 
 - When SDL ships the SDL_GPU WebGPU backend, and whether device creation still
   needs Asyncify then.
-- Where ox installs the allocator under ADR 0006. This depends on whether SDL
-  allocates before `SDL_AppInit`.
+- How the game gives its allocator to `ox/main.h`.
 - The reserve sizes for arenas and pools on the web.
 - How the modules depend on each other.
 - Whether ±1 per channel is enough across lavapipe, WARP and Metal.
