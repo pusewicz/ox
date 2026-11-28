@@ -54,6 +54,7 @@ configure_file(cmake/version.h.in
   ${PROJECT_BINARY_DIR}/include/ox/version.h @ONLY)
 
 add_library(ox
+  src/arena.c
   src/fatal.c
   src/heap.c
   src/memory.c

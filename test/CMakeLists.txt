@@ -16,7 +16,7 @@ target_compile_definitions(ox_test PRIVATE
 target_link_libraries(ox_test PRIVATE ox_test_support)
 add_test(NAME ox_test COMMAND ox_test)
 
-foreach(name IN ITEMS memory)
+foreach(name IN ITEMS memory arena)
   add_executable(ox_${name}_test ${name}_test.c)
   ox_test_target(ox_${name}_test)
   target_link_libraries(ox_${name}_test PRIVATE ox_test_support)
@@ -37,17 +37,53 @@ set(ox_fatal_free_through_other_tracer
   "ox: fatal: tracer 'other': free of [^\n]*, but the block does not belong to this tracer")
 set(ox_fatal_make_without_memory
   "ox: fatal: out of memory: [0-9]+ bytes from allocator 'failing'")
-foreach(scenario IN ITEMS
-    leak
-    free_with_wrong_size
-    resize_with_wrong_size
-    free_through_other_tracer
-    make_without_memory)
+set(ox_fatal_arena_overflow
+  "ox: fatal: arena 'spill': push of 13 bytes at [^\n]* wrote past its end|AddressSanitizer: use-after-poison")
+set(ox_fatal_arena_overflow_found_by_reset "${ox_fatal_arena_overflow}")
+set(ox_fatal_arena_overflow_found_by_destroy "${ox_fatal_arena_overflow}")
+set(ox_fatal_arena_overflow_found_by_free "${ox_fatal_arena_overflow}")
+set(ox_fatal_arena_free_with_wrong_size
+  "ox: fatal: arena 'sized': free of 8 bytes with alignment 8 at [^\n]*, but the push has 16 bytes with alignment 8")
+set(ox_fatal_arena_rewind_to_stale_mark
+  "ox: fatal: arena 'stale': rewind to a mark that is not valid for this arena")
+set(ox_fatal_arena_rewind_to_mark_reused_by_push "${ox_fatal_arena_rewind_to_stale_mark}")
+set(ox_fatal_arena_rewind_to_mark_before_resize "${ox_fatal_arena_rewind_to_stale_mark}")
+set(ox_fatal_arena_rewind_to_other_arena_mark
+  "ox: fatal: arena 'second': rewind to a mark that is not valid for this arena")
+set(ox_fatal_arena_budget_below_fixed_cost
+  "ox: fatal: arena 'tiny': budget of 1 bytes is not above the fixed cost of [0-9]+ bytes")
+set(ox_fatal_arena_read_after_reset
+  "AddressSanitizer: use-after-poison")
+set(ox_fatal_scenarios
+  leak
+  free_with_wrong_size
+  resize_with_wrong_size
+  free_through_other_tracer
+  make_without_memory
+  arena_overflow_found_by_reset
+  arena_overflow_found_by_destroy
+  arena_overflow_found_by_free
+  arena_free_with_wrong_size
+  arena_rewind_to_stale_mark
+  arena_rewind_to_mark_reused_by_push
+  arena_rewind_to_mark_before_resize
+  arena_rewind_to_other_arena_mark
+  arena_budget_below_fixed_cost)
+if(OX_SANITIZE)
+  list(APPEND ox_fatal_scenarios arena_read_after_reset)
+endif()
+foreach(scenario IN LISTS ox_fatal_scenarios)
   add_test(NAME ox_memory_fatal_${scenario} COMMAND ox_memory_fatal_test ${scenario})
   set_tests_properties(ox_memory_fatal_${scenario} PROPERTIES
     PASS_REGULAR_EXPRESSION "${ox_fatal_${scenario}}"
     FAIL_REGULAR_EXPRESSION "ox-test: returned")
 endforeach()
+
+add_test(NAME ox_memory_arena_push_above_budget_is_logged
+  COMMAND ox_memory_fatal_test arena_push_above_budget_is_logged)
+set_tests_properties(ox_memory_arena_push_above_budget_is_logged PROPERTIES
+  PASS_REGULAR_EXPRESSION "ox: arena 'budget': push of 1000 bytes at [^\n]* goes above the budget of [0-9]+ bytes"
+  FAIL_REGULAR_EXPRESSION "did not fail|ox: fatal")
 
 set(ox_nm "${CMAKE_NM}")
 if(NOT ox_nm)

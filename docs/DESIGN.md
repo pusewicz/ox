@@ -108,17 +108,34 @@ The terms are in `GLOSSARY.md`.
 - With the debug option, `resize` and `free` compare the owner, the size, and
   the alignment with the header. A difference is fatal.
 - An arena takes blocks from its parent. It does not reserve virtual memory.
+  It takes the first block at the first push. A reset keeps all blocks for
+  reuse. The default block size is 64 KiB. A push that is larger than the block
+  size gets its own block.
+- Each push returns zeroed memory, also when the arena reuses a block.
 - The interface cannot show an arena reset. Thus a tracer goes under an arena,
-  not over it. The arena reports its own used bytes and held bytes.
-- In an arena, `free` releases the block only when it is the last push. All
-  other frees do nothing until a reset or a rewind.
+  not over it. The arena reports its own used bytes and held bytes. Its held
+  bytes include the arena object and the block headers.
+- An arena reports the peak used bytes since its last reset (the cycle peak).
+- In an arena, `free` releases the block only when it is the last push in the
+  current block. All other frees do nothing until a reset or a rewind. `resize` changes the last
+  push in place when it fits. In all other cases it pushes and copies, and the
+  old bytes stay used.
+- A push that fails changes nothing in the arena.
+- A rewind to a mark of a different arena, or to a mark that is ahead of the
+  current position, is fatal. With the debug option, a rewind to a stale mark is
+  also fatal. A mark is stale when the push before it was released or changed
+  in place after the mark. Without the debug option, ox cannot find a stale
+  mark that is behind the current position.
 - An arena can have a budget on its held bytes. The arena never takes more than
-  the budget from its parent. A push that needs more returns null.
+  the budget from its parent. A push that needs more returns null. A budget
+  that is not above the arena object plus one block header is fatal.
 - The debug option of an arena adds these items:
-  - A record of each push, with its size and call site.
+  - A record in front of each push, with its owner, size, alignment, and call
+    site. `resize` and `free` compare them. A difference is fatal.
+  - A 16-byte red zone after each push. Reset, rewind, destroy, and `free` or
+    `resize` of the last push check it. A changed red zone is fatal.
   - A fill and ASan poison of released memory on reset and rewind.
-  - Red zones between pushes, checked on reset.
-  - The peak used bytes for each reset cycle.
+  - A log line for each push that goes above the budget.
 - The debug option is on by default when `OX_DEBUG` is 1.
 - When `ox_tracer_destroy` finds used bytes above zero, it is a leak. ox logs
   the used bytes and the allocation count. With the debug option, ox also logs
