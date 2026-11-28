@@ -7,6 +7,67 @@ target_compile_definitions(ox_test PRIVATE
 target_link_libraries(ox_test PRIVATE ox ox_options)
 add_test(NAME ox_test COMMAND ox_test)
 
+add_executable(ox_memory_test memory_test.c)
+set_target_properties(ox_memory_test PROPERTIES
+  C_EXTENSIONS OFF
+  COMPILE_WARNING_AS_ERROR ON)
+target_link_libraries(ox_memory_test PRIVATE ox ox_options)
+add_test(NAME ox_memory_test COMMAND ox_memory_test)
+
+add_executable(ox_memory_fatal_test memory_fatal_test.c)
+set_target_properties(ox_memory_fatal_test PROPERTIES
+  C_EXTENSIONS OFF
+  COMPILE_WARNING_AS_ERROR ON)
+target_link_libraries(ox_memory_fatal_test PRIVATE ox ox_options)
+
+set(ox_fatal_leak
+  "ox: fatal: tracer 'leaky' leaked 24 bytes in 1 allocation")
+set(ox_fatal_free_with_wrong_size
+  "ox: fatal: tracer 'sized': free of 8 bytes with alignment 8 at [^\n]*, but the block has 16 bytes with alignment 8")
+set(ox_fatal_resize_with_wrong_size
+  "ox: fatal: tracer 'resized': resize of 32 bytes with alignment 8 at [^\n]*, but the block has 16 bytes with alignment 8")
+set(ox_fatal_free_through_other_tracer
+  "ox: fatal: tracer 'other': free of [^\n]*, but the block does not belong to this tracer")
+foreach(scenario IN ITEMS
+    leak
+    free_with_wrong_size
+    resize_with_wrong_size
+    free_through_other_tracer)
+  add_test(NAME ox_memory_fatal_${scenario} COMMAND ox_memory_fatal_test ${scenario})
+  set_tests_properties(ox_memory_fatal_${scenario} PROPERTIES
+    PASS_REGULAR_EXPRESSION "${ox_fatal_${scenario}}"
+    FAIL_REGULAR_EXPRESSION "ox-test: returned")
+endforeach()
+
+set(ox_nm "${CMAKE_NM}")
+if(NOT ox_nm)
+  get_filename_component(ox_compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+  find_program(OX_NM_PROGRAM NAMES llvm-nm nm HINTS "${ox_compiler_dir}" REQUIRED)
+  set(ox_nm "${OX_NM_PROGRAM}")
+endif()
+
+add_test(NAME ox_allocation_gate
+  COMMAND ${CMAKE_COMMAND}
+    "-DOX_NM=${ox_nm}"
+    "-DOX_OBJECTS=$<JOIN:$<TARGET_OBJECTS:ox>,|>"
+    "-DOX_ALLOWED=^heap\\.c\\.(o|obj)$"
+    -P ${PROJECT_SOURCE_DIR}/cmake/check_allocation_calls.cmake)
+
+add_library(ox_gate_fixture STATIC gate/allowed.c gate/forbidden.c)
+set_target_properties(ox_gate_fixture PROPERTIES
+  C_EXTENSIONS OFF
+  COMPILE_WARNING_AS_ERROR ON)
+target_link_libraries(ox_gate_fixture PRIVATE ox ox_options)
+add_test(NAME ox_allocation_gate_rejects_forbidden_call
+  COMMAND ${CMAKE_COMMAND}
+    "-DOX_NM=${ox_nm}"
+    "-DOX_OBJECTS=$<JOIN:$<TARGET_OBJECTS:ox_gate_fixture>,|>"
+    "-DOX_ALLOWED=^allowed\\.c\\.(o|obj)$"
+    -P ${PROJECT_SOURCE_DIR}/cmake/check_allocation_calls.cmake)
+set_tests_properties(ox_allocation_gate_rejects_forbidden_call PROPERTIES
+  PASS_REGULAR_EXPRESSION "forbidden\\.c\\.(o|obj): (__imp_)?_?malloc"
+  FAIL_REGULAR_EXPRESSION "allowed\\.c\\.(o|obj):")
+
 if(NOT EMSCRIPTEN)
   add_executable(ox_app_test ox_app_test.c)
   set_target_properties(ox_app_test PROPERTIES

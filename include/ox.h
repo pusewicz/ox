@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "ox/memory.h"
 #include "ox/types.h"
 #include "ox/version.h"
 

@@ -24,6 +24,9 @@ before you change the architecture, and do not edit it unless the user asks.
   on each one and checks for exactly one `custom-scalar-types` error.
 - `test/lint_pass/`: system macros and system headers that lint must accept.
 - `test/lint_system/`: a fake system header for the lint fixtures.
+- `test/gate/`: fixture that proves the allocation gate fails. The gate
+  (`cmake/check_allocation_calls.cmake`) is a CTest. It rejects C library
+  allocation calls in all `ox` objects except `src/heap.c`.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks
