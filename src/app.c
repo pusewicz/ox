@@ -14,7 +14,6 @@ static constexpr bool gpu_debug = true;
 #endif
 
 typedef struct App {
-  const char *title;
   u64 update_ns;
   u64 previous_ns;
   u64 accumulator_ns;
@@ -29,7 +28,6 @@ typedef struct App {
   bool init_ran;
   bool started;
   bool video;
-  bool claimed;
   char fail_message[512];
 } App;
 
@@ -94,8 +92,8 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   SDL_assert(desc.update_hz >= 0 && desc.update_hz <= max_update_hz);
   app.created = true;
   app.desc = desc;
-  app.title = desc.title != nullptr ? desc.title : "ox";
-  if (!SDL_SetAppMetadata(app.title, nullptr, desc.identifier))
+  const char *title = desc.title != nullptr ? desc.title : "ox";
+  if (!SDL_SetAppMetadata(title, nullptr, desc.identifier))
     return fail_start("set the app metadata");
 
   app.lock = SDL_CreateMutex();
@@ -113,7 +111,7 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
     flags |= SDL_WINDOW_FULLSCREEN;
   if (desc.hidden)
     flags |= SDL_WINDOW_HIDDEN;
-  app.window = SDL_CreateWindow(app.title, desc.width != 0 ? desc.width : default_width,
+  app.window = SDL_CreateWindow(title, desc.width != 0 ? desc.width : default_width,
                                 desc.height != 0 ? desc.height : default_height, flags);
   if (app.window == nullptr)
     return fail_start("create the window");
@@ -124,8 +122,7 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   if (app.gpu == nullptr)
     return fail_start("create the GPU device");
 
-  app.claimed = SDL_ClaimWindowForGPUDevice(app.gpu, app.window);
-  if (!app.claimed)
+  if (!SDL_ClaimWindowForGPUDevice(app.gpu, app.window))
     return fail_start("claim the window for the GPU device");
 
   SDL_GPUPresentMode present_mode = desc.present_mode;
@@ -217,13 +214,11 @@ void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
   SDL_strlcpy(fail_message, app.fail_message, sizeof fail_message);
   SDL_UnlockMutex(app.lock);
   if (failed && !app.desc.hidden)
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, app.title, fail_message, app.window);
-  if (app.gpu != nullptr) {
-    SDL_WaitForGPUIdle(app.gpu);
-    if (app.claimed)
-      SDL_ReleaseWindowFromGPUDevice(app.gpu, app.window);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                             SDL_GetAppMetadataProperty(SDL_PROP_APP_METADATA_NAME_STRING),
+                             fail_message, app.window);
+  if (app.gpu != nullptr)
     SDL_DestroyGPUDevice(app.gpu);
-  }
   if (app.window != nullptr)
     SDL_DestroyWindow(app.window);
   if (app.video)
