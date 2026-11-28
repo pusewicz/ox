@@ -114,11 +114,16 @@ Terms are in `GLOSSARY.md`.
 - ox owns the loop and runs it through SDL's main callbacks (ADR 0003,
   ADR 0006).
 - Game callbacks:
-  - `init`, `event`, `update`, `draw` and `quit`, plus an optional `reload`.
+  - `init`, `event`, `update`, `draw` and `shutdown`, plus an optional
+    `reload`.
+  - They are in one struct, `OxGameCallbacks`, so that the host can replace
+    all of them between two Frames.
   - `event` gets each new event as an ox type, not as an SDL event
     (ADR 0013).
-  - A Window close calls `quit`.
-  - The game can ask to stop with `ox_quit()`.
+  - If `init` returns false, the App stops with a non-zero exit code.
+    `shutdown` runs each time `init` ran, also when `init` returned false.
+  - The game can ask to stop with `ox_quit()`. A Window close does the same.
+    The App completes the current Frame, calls `shutdown` and exits with 0.
 - Time step (ADR 0005):
   - Updates have a fixed length. `update_hz` is in the desc, and the default
     is 60.
@@ -141,7 +146,7 @@ Terms are in `GLOSSARY.md`.
 - Hot reload:
   - The host loads the new game library between Frames.
   - The game state stays if its size is the same. If the size changed, ox calls
-    `quit` and then `init`.
+    `shutdown` and then `init`.
   - `reload` runs before the next Update.
 
 ## 7. Memory
@@ -209,8 +214,12 @@ Terms are in `GLOSSARY.md`.
 - Window:
   - The game resolution is scaled by the game scale. The bars are black, and ox
     uses pixel sizes on high-DPI screens.
-  - The desc has the title and the start scale.
-  - The Window is resizable. `ox_set_fullscreen(bool)` toggles fullscreen.
+  - The desc has the title, `width` and `height` in window coordinates, and
+    `OxWindowFlags`: `OX_WINDOW_RESIZABLE`, `OX_WINDOW_CENTERED`,
+    `OX_WINDOW_FULLSCREEN` and `OX_WINDOW_BORDERLESS`.
+  - A zero size gives 1280 × 720. Zero flags give a plain Window: fixed size,
+    at a position that the OS selects, not fullscreen, with a border.
+  - `ox_set_fullscreen(bool)` changes fullscreen while the game runs.
 
 ## 9. Input
 
