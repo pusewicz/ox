@@ -1,0 +1,17 @@
+test/fixtures/test_helper/first_test.c:19: check failed: minus_one == 1: -1 != 1
+test/fixtures/test_helper/first_test.c:20: check failed: I64_MIN == 0: -9223372036854775808 != 0
+test/fixtures/test_helper/first_test.c:21: check failed: most == 0U: 18446744073709551615 != 0
+test/fixtures/test_helper/first_test.c:22: check failed: 1.0F / 3.0F == 0.5F: 0.333333343 != 0.5
+test/fixtures/test_helper/first_test.c:23: check failed: 0.1 == 0.25: 0.10000000000000001 != 0.25
+test/fixtures/test_helper/first_test.c:24: check failed: true == false: 1 != 0
+test/fixtures/test_helper/first_test.c:25: check failed: ox_countof(values) == 2: 3 != 2
+FAIL first.check_eq_fails
+test/fixtures/test_helper/first_test.c:10: check failed: 1 == 2
+test/fixtures/test_helper/first_test.c:12: check failed: 3 == 4
+FAIL first.check_fails
+ok   first.passes
+test/fixtures/test_helper/second_test.c:5: check failed: "abc" == "abd": "abc" != "abd"
+test/fixtures/test_helper/second_test.c:6: check failed: missing == "abc": nullptr != "abc"
+FAIL second.check_str_eq_fails
+ok   second.passes
+2 passed, 3 failed

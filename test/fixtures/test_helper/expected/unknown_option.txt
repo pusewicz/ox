@@ -1,0 +1,2 @@
+unknown option: --bogus
+arguments: --list, or the suites and tests to run, as suite or suite.test

@@ -1,0 +1,5 @@
+first.check_eq_fails
+first.check_fails
+first.passes
+second.check_str_eq_fails
+second.passes

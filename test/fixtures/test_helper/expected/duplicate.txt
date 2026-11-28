@@ -1,0 +1,2 @@
+test/fixtures/test_helper/duplicate/b/same_test.c:3: duplicate test name: same.twice
+test/fixtures/test_helper/duplicate/a/same_test.c:3: note: first test with this name

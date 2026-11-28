@@ -1,0 +1,5 @@
+ok   second.passes
+test/fixtures/test_helper/first_test.c:10: check failed: 1 == 2
+test/fixtures/test_helper/first_test.c:12: check failed: 3 == 4
+FAIL first.check_fails
+1 passed, 1 failed

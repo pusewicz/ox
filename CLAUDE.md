@@ -14,10 +14,22 @@ before you change the architecture, and do not edit it unless the user asks.
 - `rake lint:fixtures`: clang-tidy on each `test/fixtures/lint_fail/` file,
   with one result line for each file.
 - `rake check`: all of the above. The commit hook and the Stop hook run it.
+- `build/debug/test/ox_test --list`: the names of the tests.
+  `build/debug/test/ox_test <suite>|<suite>.<test>...`: run only these tests.
+  `ctest --preset debug -R '^types\.'` does the same through CTest.
 
 ## Layout
 
 - `include/`: public headers. `src/`: library code. `test/`: tests.
+- `test/test_helper.h`, `test/test_helper.c`: the test helper (ADR 0014).
+  `OX_TEST(name) { ... }` registers a test in a file of the `ox_test` target.
+  `OX_CHECK`, `OX_CHECK_EQ` and `OX_CHECK_STR_EQ` record a failure, and the
+  test continues. Each test is one CTest test, with a timeout of 10 s.
+- `test/**/<module>_test.c`: the tests of one module. The path mirrors
+  `include/`: `include/ox.h` maps to `test/ox_test.c`, and
+  `include/ox/types.h` maps to `test/ox/types_test.c`. A suite is the tests of
+  one file. Its name is the file name without `_test.c`, and the full name of
+  a test is `<suite>.<test>`.
 - `test/fixtures/`: fixtures. A fixture is an input with a known expected
   result, such as a file that must not compile. It is never per-test setup
   state.
@@ -29,6 +41,8 @@ before you change the architecture, and do not edit it unless the user asks.
 - `test/fixtures/lint_pass/`: system macros and system headers that lint must
   accept.
 - `test/fixtures/lint_system/`: a fake system header for the lint fixtures.
+- `test/fixtures/test_helper/`: programs for the `test_helper.*` CTest tests,
+  and their expected output in `expected/`.
 - `tools/hooks/`: Ruby helpers shared by `.githooks/` and `.claude/hooks/`.
 
 ## Hooks

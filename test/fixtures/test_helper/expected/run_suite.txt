@@ -1,0 +1,5 @@
+test/fixtures/test_helper/second_test.c:5: check failed: "abc" == "abd": "abc" != "abd"
+test/fixtures/test_helper/second_test.c:6: check failed: missing == "abc": nullptr != "abc"
+FAIL second.check_str_eq_fails
+ok   second.passes
+1 passed, 1 failed
