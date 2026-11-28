@@ -178,7 +178,7 @@ static void render_frame(void) {
     ox_fail("ox: could not submit the GPU command buffer: %s", SDL_GetError());
 }
 
-SDL_AppResult ox__app_iterate(void *appstate, u64 now_ns) {
+SDL_AppResult ox__app_frame(void *appstate, u64 now_ns) {
   require_main_thread();
 
   if (app.started) {
@@ -204,7 +204,7 @@ SDL_AppResult ox__app_iterate(void *appstate, u64 now_ns) {
 }
 
 SDL_AppResult ox_sdl_app_iterate(void *appstate) {
-  return ox__app_iterate(appstate, SDL_GetTicksNS());
+  return ox__app_frame(appstate, SDL_GetTicksNS());
 }
 
 void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
