@@ -68,6 +68,9 @@ The terms are in `GLOSSARY.md`.
   "heap". The description of an arena or a tracer gives its name.
 - Each operation takes an explicit alignment and a source location. `resize`
   and `free` also take the old size. `resize` can move the block.
+- A size of 0 is a precondition violation. Code that can have nothing to store
+  checks for 0 and does not allocate. A bridge that gets size 0 from a library
+  changes it to 1.
 - `alloc` and the new part of `resize` return zeroed memory.
 - An allocator returns null when it fails. ox code treats null as fatal: it
   writes the size and the allocator name to stderr and calls `abort`. Game code
