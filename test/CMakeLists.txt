@@ -28,15 +28,10 @@ if(NOT EMSCRIPTEN)
     COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:ox_program_fail> -DEXPECTED=1
       -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_exit.cmake)
 
-  if(OX_SANITIZE)
-    set(ox_app_test_timeout 300)
-  else()
-    set(ox_app_test_timeout 60)
-  endif()
   set_tests_properties(ox_app_test ox_program_quit_exits_with_0 ox_program_fail_exits_with_1
     PROPERTIES
       ENVIRONMENT "SDL_ASSERT=abort;ASAN_OPTIONS=exitcode=99;LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp:print_suppressions=0"
-      TIMEOUT ${ox_app_test_timeout})
+      TIMEOUT 60)
 endif()
 
 function(ox_add_compile_fail name pattern)
