@@ -151,24 +151,132 @@ Terms are in `GLOSSARY.md`.
 
 ## 7. Memory
 
+The terms are in `GLOSSARY.md`.
+
+### Ownership
+
+- The Game owns all memory that ox, SDL, and the vendored libraries use. They
+  get it only through an `OxAllocator`.
+- The heap allocator is the only code that calls the C library allocator.
+  `rake check` fails on all other calls.
+- In scope: the heap level, and the pages that arenas and pools commit. Out of
+  scope: VRAM, driver memory, the stack, and the executable image. GPU code
+  counts GPU resource bytes separately.
+
+### Interface
+
+- `OxAllocator` has two levels:
+  - `alloc`, `resize`, and `free` serve SDL, the vendored libraries, and small
+    data.
+  - `reserve`, `commit`, `decommit`, and `release` serve arenas and pools
+    (ADR 0010). This level comes with the arenas.
+  - A test can make either level fail. A tracker can wrap both.
+- `OxAllocator` also has a name, a context pointer, and a `thread_safe` flag.
+  The heap allocator is named "heap". The description of a tracer gives its
+  name.
+- Each operation of the first level takes an explicit alignment and a source
+  location. `resize` and `free` also take the old size. `resize` can move the
+  block. Sizes, alignments, and counters are `isize`.
+- A size of 0 is a precondition violation. Code that can have nothing to store
+  checks for 0 and does not allocate. A bridge that gets size 0 from a library
+  changes it to 1.
+- `alloc` and the new part of `resize` return zeroed memory.
+- An allocator returns null when it fails. This is a resource error (section
+  3). ox code returns null or false and logs the size and the allocator name.
+  Game code can check for null.
+- The macros `ox_alloc`, `ox_resize`, `ox_free`, `ox_new`, and `ox_new_array`
+  fill in the source location. When `OX_DEBUG` is 0, they give an empty
+  location.
+- An allocator is single-threaded unless it sets `thread_safe`. The heap
+  allocator is thread-safe. A tracer is thread-safe only when its parent is,
+  and it takes the flag from its parent. The sink of a thread-safe tracer must
+  be thread-safe too.
+- `make` and `destroy` are for allocator objects. `alloc`, `resize`, and `free`
+  are for memory.
+
+### Selection
+
+- The allocator is not in the desc. `SDL_AppInit` in `ox/main.h` installs it
+  as its first step, before `ox_main` and before any other SDL call. SDL makes
+  no allocation before `SDL_AppInit` (ADR 0010).
+- The allocator's functions are in code that the executable links: the Game's
+  file in normal builds, and the host in hot-reload builds. A hot reload never
+  unloads them. How the Game gives its allocator to `ox/main.h` is open
+  (section 14).
+- A zero field means the default: the heap allocator for the first level, and
+  OS virtual memory for the second. On the web, `reserve` uses the heap
+  allocator.
+- ox puts a tracer with the subsystem's name over the allocator for each
+  subsystem. Each one is one line on the memory graph.
+- ox has no implicit current allocator and no push or pop (ADR 0014).
+- A function whose result the caller owns takes an allocator parameter.
+
+### Arenas and pools
+
 - Arenas and pools reserve virtual memory and commit as they grow (ADR 0010).
   - They never move, and the desc has no pool sizes.
   - Each push is zeroed and aligned to `max_align_t`.
   - The position can be saved and restored for scratch use.
   - The frame arena clears at the start of each Frame.
-- `OxAllocator` has two levels:
-  - `alloc`, `realloc` and `free` serve SDL, the vendored libraries and small
-    data.
-  - `reserve`, `commit`, `decommit` and `release` serve arenas and pools.
-  - A zero field means the default: SDL's allocator, or OS virtual memory. On
-    the web, `reserve` uses malloc.
-  - A test can make either level fail. A tracker can wrap both.
-  - The allocator is not in the desc. `SDL_AppInit` in `ox/main.h` installs
-    it as its first step, before `ox_main` and before any other SDL call.
-    SDL makes no allocation before `SDL_AppInit` (ADR 0010).
-  - The allocator's functions are in code that the executable links: the
-    game's file in normal builds, and the host in hot-reload builds. A hot
-    reload never unloads them.
+- The interface cannot show an arena reset. Thus a tracer goes under an arena,
+  not over it, and counts its committed pages as held bytes. The arena reports
+  its own used bytes.
+
+### Tracers
+
+- Each allocator that ox supplies, except the heap allocator, has a parent.
+  Allocator objects are opaque, and their memory comes from their parent.
+- A tracer sends each request to its parent and keeps tracking counters: used
+  bytes, held bytes, peak, and allocation count.
+- A tracer can send each event to a sink callback that the Game sets. ox keeps
+  no event history. An event has no timestamp. The sink adds the time.
+- A tracer has a debug option in its description. It is on by default when
+  `OX_DEBUG` is 1. With it, the tracer puts a header in front of each block.
+  The header holds the owner, the size, the alignment, the call site, and the
+  links of a list of live allocations. The header counts as held bytes.
+- With the debug option, `resize` and `free` compare the owner, the size, and
+  the alignment with the header. A difference is a programmer error, and it is
+  fatal.
+- When `ox_tracer_destroy` finds used bytes above zero, it is a leak. ox logs
+  the used bytes and the allocation count. With the debug option, ox also logs
+  each live allocation with its call site, and the leak is fatal.
+
+### Debug builds
+
+- The CMake cache variable `OX_DEBUG` is `AUTO`, `ON`, or `OFF`. `AUTO` is the
+  default and turns it on in the Debug config. It is a public definition,
+  `OX_DEBUG=0` or `OX_DEBUG=1`, so that ox and the Game agree. The ABI is the
+  same in both modes.
+
+### SDL and vendored libraries
+
+- A bridge sends the memory requests of SDL or a vendored library to an ox
+  allocator.
+- SDL's memory functions have no context pointer and apply to the full process.
+  They are not safe to change after SDL's first allocation. ox installs the SDL
+  bridge together with the allocator (see Selection).
+- SDL allocates and frees on its own threads. Thus the allocator behind SDL must
+  be thread-safe. ox rejects an allocator that is not.
+- ox does not use `SDL_GetNumAllocations`, because standard SDL builds return
+  -1. The SDL bridge counts SDL memory itself.
+- SDL, ImGui, and ckit do not give the size on free. Their bridges keep a small
+  header.
+- A library with a context pointer gets its subsystem allocator through that
+  pointer. A library without one uses a global bridge. A library with no memory
+  hook is not vendored.
+
+### Shutdown
+
+- The root allocator stays valid until ox shutdown returns.
+- At shutdown, ox checks the used bytes of each subsystem allocator. It checks
+  SDL after `SDL_Quit`. Used bytes above zero is a leak. ox logs the used bytes
+  and the allocation count. With the debug option, ox also logs each live
+  allocation with its call site, and the process exits with a failure.
+- If SDL holds no memory, ox restores SDL's original memory functions. If SDL
+  still holds memory, the bridge stays.
+
+### Game state and assets
+
 - ox allocates the game state, zeroed, from a size in the desc, and gives it to
   each callback.
 - An asset lives from its first load until quit. A second load of the same path
@@ -299,6 +407,7 @@ Terms are in `GLOSSARY.md`.
   needs Asyncify then.
 - How the game gives its allocator to `ox/main.h`.
 - The reserve sizes for arenas and pools on the web.
+- A hook that the Game sets for fatal errors.
 - How the modules depend on each other.
 - Whether ±1 per channel is enough across lavapipe, WARP and Metal.
 
@@ -320,3 +429,4 @@ ADRs are in `docs/adr/`:
 - 0011: SDL3 file I/O, not PhysFS.
 - 0012: Lean batches, not vertex pulling.
 - 0013: The public API hides the Platform.
+- 0014: No implicit allocator context.

@@ -66,6 +66,61 @@ _Avoid_: Elapsed time, simulation time, real time
 The arena that the App clears at the start of each Frame.
 _Avoid_: Scratch arena, temp arena
 
+## Memory
+
+**Parent allocator**:
+The allocator from which another allocator takes its memory. The heap
+allocator has no parent.
+_Avoid_: backing allocator, upstream allocator
+
+**Heap allocator**:
+The only allocator that gets memory from the C library. It is the root
+allocator when ox installs no other.
+_Avoid_: system allocator, default allocator, malloc allocator
+
+**Root allocator**:
+The allocator that ox installs before any SDL call. All memory of ox, SDL, and
+the vendored libraries comes from it. Its code is not in the Game library.
+_Avoid_: global allocator, current allocator, context allocator
+
+**Subsystem allocator**:
+The named tracer that ox puts over the root allocator for one subsystem
+(render, audio, assets, SDL). Each one shows as one line on the memory graph.
+_Avoid_: tag, category, memory label
+
+**Used bytes**:
+The bytes of caller requests that the allocator has not released yet.
+Padding is not used bytes.
+_Avoid_: allocated, live size
+
+**Held bytes**:
+The bytes that an allocator took from its parent and did not give back yet.
+This includes headers, padding, and empty space. Held bytes minus used bytes is
+the overhead.
+_Avoid_: allocated, reserved, capacity, footprint
+
+**Tracking**:
+Counters for one allocator: used bytes, held bytes, peak, and allocation count.
+_Avoid_: tracing, profiling
+
+**Tracing**:
+A record of each allocation event, with its operation, size, and call site.
+_Avoid_: tracking, logging
+
+**Tracer**:
+An allocator that sends each request to its parent and does tracking and
+tracing of them.
+_Avoid_: tracing allocator, tracking allocator, profiler
+
+**Bridge**:
+The code that sends the memory requests of SDL or a vendored library to an ox
+allocator.
+_Avoid_: adapter, shim, memory hook
+
+**Leak**:
+Used bytes above zero in a tracer when the tracer is destroyed.
+_Avoid_: lost memory, dangling allocation
+
 ## Input
 
 **Pressed**:
