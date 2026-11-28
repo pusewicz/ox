@@ -12,7 +12,12 @@ _Avoid_: Engine
 **App**:
 The one running instance of ox in a process. It owns the Window, the GPU
 device and the subsystems.
-_Avoid_: Engine, context, instance, platform
+_Avoid_: Engine, context, instance
+
+**Platform**:
+The layer under ox that gives it the Window, the events, the input and the GPU.
+Today it is SDL3.
+_Avoid_: Backend, OS, system
 
 **Window**:
 The one main OS window of the App. ox has no secondary windows.

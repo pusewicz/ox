@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0013
+---
+
 # SDL is part of the public API
 
 ox does not wrap SDL. The public headers include SDL, and the public API uses
