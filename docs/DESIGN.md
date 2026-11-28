@@ -53,8 +53,8 @@ Terms are in `GLOSSARY.md`.
   - The scalar types of `ox/types.h`, with `isize` for counts (ADR 0002).
   - Desc structs where zero means the default.
   - Handles are `{u32 id}`, with a slot and a generation, for every resource.
-  - SDL is part of the public API. The Game can call SDL for anything that ox
-    does not cover (ADR 0004).
+  - The public API hides the Platform. `ox.h` has no SDL types (ADR 0013). A
+    Game that needs SDL includes `ox/sdl.h` and accepts the lock-in to SDL.
 - Error model:
   - A programmer error asserts in debug builds. In release builds, the call
     does nothing and returns zero.
@@ -93,11 +93,12 @@ Terms are in `GLOSSARY.md`.
   - `ox/types.h` has the scalar types (ADR 0002).
   - `ox/math.h` has the math (section 12).
   - `ox/main.h` defines the four SDL callbacks in the Game's file. Each one
-    forwards to a public ox function (ADR 0006).
+    forwards to a public ox function (ADR 0006). It includes `ox/sdl.h`.
+  - `ox/sdl.h` is the escape hatch: `ox_window()`, `ox_gpu_device()` and the
+    `ox_sdl_app_*` functions (ADR 0013).
   - `ox/version.h` is a generated include.
 - Private headers are in `src/`.
-- The public headers include SDL, and the API uses SDL types directly
-  (ADR 0004).
+- Only `ox/sdl.h` and `ox/main.h` include SDL (ADR 0013).
 - The game defines one function that returns its desc. ox supplies the host.
 - A CMake function builds a game in two forms:
   - Hot-reload builds: a host and a game library, with a shared libox.
@@ -114,7 +115,8 @@ Terms are in `GLOSSARY.md`.
   ADR 0006).
 - Game callbacks:
   - `init`, `event`, `update`, `draw` and `quit`, plus an optional `reload`.
-  - `event` gets each new SDL event.
+  - `event` gets each new event as an ox type, not as an SDL event
+    (ADR 0013).
   - A Window close calls `quit`.
   - The game can ask to stop with `ox_quit()`.
 - Time step (ADR 0005):
@@ -212,7 +214,8 @@ Terms are in `GLOSSARY.md`.
 
 ## 9. Input
 
-- Raw state only: the keyboard by `SDL_Scancode`, and the mouse.
+- Raw state only: the keyboard by physical key, with ox's own key enum
+  (ADR 0013), and the mouse.
 - "Pressed" means pressed since the previous Update. A Frame with two Updates
   shows a press only in the first Update.
 - When ImGui wants the mouse or the keyboard, the game reads no state from that
@@ -249,7 +252,8 @@ Terms are in `GLOSSARY.md`.
 - Math is in `ox/math.h`, not in `ox.h`, as inline functions with `_Generic`
   overloads. It includes AABB, point and ray tests, xorshift random numbers and
   an FNV hash.
-- The game and ox log through `SDL_Log` (ADR 0004).
+- ox gives the game its own log functions, and they write through `SDL_Log`
+  (ADR 0013).
 - The debug UI is an optional module that wraps Dear ImGui through dcimgui
   (ADR 0008).
 
@@ -291,7 +295,7 @@ ADRs are in `docs/adr/`:
 - 0002: Bare scalar types in the public API; signed isize as the default
   integer.
 - 0003: ox owns the main loop through SDL main callbacks.
-- 0004: SDL is part of the public API.
+- 0004: SDL is part of the public API. Superseded by 0013.
 - 0005: Fixed-length Updates and one draw each Frame.
 - 0006: SDL callbacks forward to public ox functions.
 - 0007: One GPU backend and one shader format for each platform.
@@ -300,3 +304,4 @@ ADRs are in `docs/adr/`:
 - 0010: Arenas and pools reserve virtual memory.
 - 0011: SDL3 file I/O, not PhysFS.
 - 0012: Lean batches, not vertex pulling.
+- 0013: The public API hides the Platform.
