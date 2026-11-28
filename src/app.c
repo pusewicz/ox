@@ -5,19 +5,12 @@ static constexpr i32 default_height = 720;
 static constexpr i32 default_update_hz = 60;
 static constexpr u64 ns_per_second = SDL_NS_PER_SECOND;
 static constexpr u64 frame_limit_ns = SDL_MS_TO_NS(250);
-static constexpr isize first_event_capacity = 64;
 
 #ifdef NDEBUG
 static constexpr bool gpu_debug = false;
 #else
 static constexpr bool gpu_debug = true;
 #endif
-
-typedef struct EventBuffer {
-  SDL_Event *items;
-  isize count;
-  isize capacity;
-} EventBuffer;
 
 typedef struct App {
   const char *title;
@@ -28,8 +21,6 @@ typedef struct App {
   SDL_Mutex *lock;
   SDL_Window *window;
   SDL_GPUDevice *gpu;
-  EventBuffer queued_events;
-  EventBuffer frame_events;
   OxAppDesc desc;
   SDL_AtomicInt result;
   i32 update_hz;
@@ -42,11 +33,8 @@ typedef struct App {
 } App;
 
 static App app;
-static thread_local bool in_lifecycle_event;
 
-static void require_main_thread(void) {
-  SDL_assert(app.created && SDL_IsMainThread() && !in_lifecycle_event);
-}
+static void require_main_thread(void) { SDL_assert(app.created && SDL_IsMainThread()); }
 
 void ox_quit(void) {
   SDL_assert(app.created);
@@ -153,66 +141,13 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   return app_result();
 }
 
-static bool is_lifecycle_event(u32 type) {
-  switch (type) {
-  case SDL_EVENT_TERMINATING:
-  case SDL_EVENT_LOW_MEMORY:
-  case SDL_EVENT_WILL_ENTER_BACKGROUND:
-  case SDL_EVENT_DID_ENTER_BACKGROUND:
-  case SDL_EVENT_WILL_ENTER_FOREGROUND:
-  case SDL_EVENT_DID_ENTER_FOREGROUND:
-    return true;
-  default:
-    return false;
-  }
-}
-
-static bool push_event(EventBuffer *buffer, const SDL_Event *event) {
-  if (buffer->count == buffer->capacity) {
-    const isize capacity = buffer->capacity > 0 ? buffer->capacity * 2 : first_event_capacity;
-    SDL_Event *items = SDL_realloc(buffer->items, (usize)capacity * (usize)ox_sizeof(SDL_Event));
-    if (items == nullptr)
-      return false;
-    buffer->items = items;
-    buffer->capacity = capacity;
-  }
-  buffer->items[buffer->count++] = *event;
-  return true;
-}
-
 SDL_AppResult ox_sdl_app_event(void *appstate, const SDL_Event *event) {
   SDL_assert(app.created);
-  if (is_lifecycle_event(event->type)) {
-    if (app.desc.event != nullptr) {
-      in_lifecycle_event = true;
-      app.desc.event(appstate, event);
-      in_lifecycle_event = false;
-    }
-    return app_result();
-  }
-  SDL_LockMutex(app.lock);
-  const bool queued = push_event(&app.queued_events, event);
-  SDL_UnlockMutex(app.lock);
-  if (!queued)
-    ox_fail("ox: no memory for event %" PRIu32, event->type);
+  if (event->type == SDL_EVENT_QUIT)
+    ox_quit();
+  if (app.desc.event != nullptr)
+    app.desc.event(appstate, event);
   return app_result();
-}
-
-static void process_events(void *appstate) {
-  SDL_LockMutex(app.lock);
-  const EventBuffer events = app.queued_events;
-  app.queued_events = app.frame_events;
-  app.frame_events = events;
-  SDL_UnlockMutex(app.lock);
-
-  for (isize i = 0; i < app.frame_events.count; i++) {
-    const SDL_Event *event = &app.frame_events.items[i];
-    if (event->type == SDL_EVENT_QUIT)
-      ox_quit();
-    if (app.desc.event != nullptr)
-      app.desc.event(appstate, event);
-  }
-  app.frame_events.count = 0;
 }
 
 static void render_frame(void) {
@@ -242,7 +177,6 @@ static void render_frame(void) {
 
 SDL_AppResult ox__app_iterate(void *appstate, u64 now_ns) {
   require_main_thread();
-  process_events(appstate);
 
   if (app.started) {
     const u64 elapsed_ns = now_ns > app.previous_ns ? now_ns - app.previous_ns : 0;
@@ -291,8 +225,6 @@ void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
     SDL_DestroyWindow(app.window);
   if (app.video)
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
-  SDL_free(app.queued_events.items);
-  SDL_free(app.frame_events.items);
   SDL_DestroyMutex(app.lock);
   app = (App){};
 }

@@ -80,7 +80,6 @@ typedef struct Recorder {
   f32 draw_delta;
   i32 event_calls;
   u32 last_event_type;
-  SDL_ThreadID event_thread;
   char order[16];
   isize order_length;
 } Recorder;
@@ -123,7 +122,6 @@ static void record_event(void *state, const SDL_Event *event) {
   record_state(state);
   recorder.event_calls++;
   recorder.last_event_type = event->type;
-  recorder.event_thread = SDL_GetCurrentThreadID();
   record_order('e');
 }
 
@@ -289,48 +287,19 @@ static void test_fail_in_init_fails_init_and_still_shuts_down(void) {
   CHECK(recorder.wrong_state_calls == 0);
 }
 
-static void test_an_event_reaches_the_game_before_the_updates_of_the_next_frame(void) {
+static void test_an_event_reaches_the_game_when_sdl_sends_it(void) {
   CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
   CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_KEY_DOWN}) == SDL_APP_CONTINUE);
-  CHECK(recorder.event_calls == 0);
-  CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.event_calls == 1);
   CHECK(recorder.last_event_type == SDL_EVENT_KEY_DOWN);
+  CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_CONTINUE);
   CHECK(strcmp(recorder.order, "eud") == 0);
-  ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
-}
-
-static i32 send_event_from_thread([[maybe_unused]] void *data) {
-  ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_USER});
-  return 0;
-}
-
-static void test_an_event_from_another_thread_reaches_the_game_on_the_main_thread(void) {
-  CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
-  SDL_Thread *thread = SDL_CreateThread(send_event_from_thread, "ox_test_events", nullptr);
-  CHECK(thread != nullptr);
-  SDL_WaitThread(thread, nullptr);
-  CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_CONTINUE);
-  CHECK(recorder.last_event_type == SDL_EVENT_USER);
-  CHECK(recorder.event_thread == SDL_GetCurrentThreadID());
-  ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
-}
-
-static void test_a_lifecycle_event_reaches_the_game_immediately(void) {
-  CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
-  CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_WILL_ENTER_BACKGROUND}) ==
-        SDL_APP_CONTINUE);
-  CHECK(recorder.event_calls == 1);
-  CHECK(recorder.last_event_type == SDL_EVENT_WILL_ENTER_BACKGROUND);
-  CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_CONTINUE);
-  CHECK(recorder.event_calls == 1);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
 }
 
 static void test_a_quit_event_ends_the_app_after_the_game_sees_it(void) {
   CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
-  CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_QUIT}) == SDL_APP_CONTINUE);
-  CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_SUCCESS);
+  CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_QUIT}) == SDL_APP_SUCCESS);
   CHECK(recorder.last_event_type == SDL_EVENT_QUIT);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
   CHECK(recorder.shutdown_calls == 1);
@@ -377,11 +346,6 @@ static i32 read_time_from_thread([[maybe_unused]] void *data) {
   return 0;
 }
 
-static void read_window_in_event([[maybe_unused]] void *state,
-                                 [[maybe_unused]] const SDL_Event *event) {
-  (void)ox_window();
-}
-
 static void test_wrong_use_fails_an_assertion(void) {
   void *previous_userdata = nullptr;
   const SDL_AssertionHandler previous_handler = SDL_GetAssertionHandler(&previous_userdata);
@@ -391,23 +355,19 @@ static void test_wrong_use_fails_an_assertion(void) {
   (void)ox_window();
   CHECK(SDL_GetAtomicInt(&assertion_count) == 1);
 
-  CHECK(ox_sdl_app_init(&appstate, (OxAppDesc){.hidden = true, .event = read_window_in_event}) ==
-        SDL_APP_CONTINUE);
+  CHECK(ox_sdl_app_init(&appstate, (OxAppDesc){.hidden = true}) == SDL_APP_CONTINUE);
   (void)ox_window();
   CHECK(SDL_GetAtomicInt(&assertion_count) == 1);
 
   SDL_Thread *thread = SDL_CreateThread(read_time_from_thread, "ox_test_assert", nullptr);
   SDL_WaitThread(thread, nullptr);
   CHECK(SDL_GetAtomicInt(&assertion_count) == 2);
-
-  CHECK(ox_sdl_app_event(appstate, &(SDL_Event){.type = SDL_EVENT_LOW_MEMORY}) == SDL_APP_CONTINUE);
-  CHECK(SDL_GetAtomicInt(&assertion_count) == 3);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
 
   OxAppDesc desc = recording_desc();
   desc.update_hz = -1;
   CHECK(ox_sdl_app_init(&appstate, desc) == SDL_APP_CONTINUE);
-  CHECK(SDL_GetAtomicInt(&assertion_count) == 4);
+  CHECK(SDL_GetAtomicInt(&assertion_count) == 3);
   CHECK(ox__app_iterate(appstate, second_ns) == SDL_APP_CONTINUE);
   CHECK(recorder.update_calls == 1);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
@@ -430,9 +390,7 @@ int main(void) {
   test_quit_ends_the_app_after_the_current_frame();
   test_fail_logs_the_message_and_ends_the_app_with_failure();
   test_fail_in_init_fails_init_and_still_shuts_down();
-  test_an_event_reaches_the_game_before_the_updates_of_the_next_frame();
-  test_an_event_from_another_thread_reaches_the_game_on_the_main_thread();
-  test_a_lifecycle_event_reaches_the_game_immediately();
+  test_an_event_reaches_the_game_when_sdl_sends_it();
   test_a_quit_event_ends_the_app_after_the_game_sees_it();
   test_a_gpu_device_failure_fails_init_without_game_callbacks();
   test_a_new_app_after_quit_starts_again_from_zero();
