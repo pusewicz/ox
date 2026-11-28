@@ -11,4 +11,4 @@ a multiple of `update_hz`.
 
 - ox limits one Frame to 0.25 s. After a long stop, the Game slows down. It
   does not run a burst of Updates.
-- For real time, the Game uses SDL.
+- For real time, the Game uses ox's clock from the time slice (ADR 0013).
