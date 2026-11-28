@@ -1,4 +1,4 @@
-#include "fatal.h"
+#include "internal.h"
 #include "ox.h"
 
 #include <assert.h>
@@ -32,27 +32,7 @@ struct OxTracer {
   char name[];
 };
 
-static constexpr OxSourceLocation NOWHERE = {};
-
-static const char *file_of(OxSourceLocation at) { return at.file != nullptr ? at.file : "unknown"; }
-
-static const char *allocator_name(const OxAllocator *allocator) {
-  return allocator->name != nullptr ? allocator->name : "unnamed";
-}
-
 static const char *plural(size_t count) { return count == 1 ? "" : "s"; }
-
-static bool debug_enabled(OxDebugMode mode) {
-  switch (mode) {
-  case OX_DEBUG_MODE_ON:
-    return true;
-  case OX_DEBUG_MODE_OFF:
-    return false;
-  case OX_DEBUG_MODE_DEFAULT:
-    break;
-  }
-  return OX_DEBUG != 0;
-}
 
 static void lock(OxTracer *tracer) {
   while (atomic_exchange_explicit(&tracer->locked, true, memory_order_acquire))
@@ -135,12 +115,12 @@ static TraceHeader *checked_header(const OxTracer *tracer, const char *operation
   TraceHeader *header = header_of(ptr);
   if (header->owner != tracer)
     ox_fatal("tracer '%s': %s of %p at %s:%d, but the block does not belong to this tracer",
-             tracer->name, operation, ptr, file_of(at), at.line);
+             tracer->name, operation, ptr, ox_location_file(at), at.line);
   if (header->size != size || header->align != align)
     ox_fatal("tracer '%s': %s of %zu bytes with alignment %zu at %s:%d, but the block has %zu "
              "bytes with alignment %zu from %s:%d",
-             tracer->name, operation, size, align, file_of(at), at.line, header->size,
-             header->align, file_of(header->at), header->at.line);
+             tracer->name, operation, size, align, ox_location_file(at), at.line, header->size,
+             header->align, ox_location_file(header->at), header->at.line);
   return header;
 }
 
@@ -262,9 +242,10 @@ OxTracer *ox_tracer_make(const OxAllocator *parent, OxTracerDesc desc) {
   const char *name = desc.name != nullptr ? desc.name : "tracer";
   size_t name_size = strlen(name) + 1;
   size_t object_size = sizeof(OxTracer) + name_size;
-  OxTracer *tracer = ox_alloc_at(parent, object_size, alignof(OxTracer), NOWHERE);
+  OxTracer *tracer = ox_alloc_at(parent, object_size, alignof(OxTracer), OX_NOWHERE);
   if (tracer == nullptr)
-    ox_fatal("out of memory: %zu bytes from allocator '%s'", object_size, allocator_name(parent));
+    ox_fatal("out of memory: %zu bytes from allocator '%s'", object_size,
+             ox_allocator_name(parent));
 
   memcpy(tracer->name, name, name_size);
   tracer->allocator = (OxAllocator){
@@ -281,7 +262,7 @@ OxTracer *ox_tracer_make(const OxAllocator *parent, OxTracerDesc desc) {
   tracer->live.prev = &tracer->live;
   tracer->live.next = &tracer->live;
   tracer->object_size = object_size;
-  tracer->debug = debug_enabled(desc.debug);
+  tracer->debug = ox_debug_enabled(desc.debug);
   atomic_init(&tracer->used_bytes, 0);
   atomic_init(&tracer->held_bytes, object_size);
   atomic_init(&tracer->peak_used_bytes, 0);
@@ -315,7 +296,7 @@ static void report_leak(const OxTracer *tracer, size_t used, size_t count) {
   for (const TraceHeader *header = tracer->live.next; header != &tracer->live;
        header = header->next)
     ox_report("tracer '%s' leaked %zu bytes at %s:%d", tracer->name, header->size,
-              file_of(header->at), header->at.line);
+              ox_location_file(header->at), header->at.line);
   ox_fatal("tracer '%s' leaked %zu bytes in %zu allocation%s", tracer->name, used, count,
            plural(count));
 }
@@ -326,5 +307,5 @@ void ox_tracer_destroy(OxTracer *tracer) {
   OxTracking tracking = ox_tracer_tracking(tracer);
   if (tracking.used_bytes > 0 || tracking.live_allocation_count > 0)
     report_leak(tracer, tracking.used_bytes, tracking.live_allocation_count);
-  ox_free_at(tracer->parent, tracer, tracer->object_size, alignof(OxTracer), NOWHERE);
+  ox_free_at(tracer->parent, tracer, tracer->object_size, alignof(OxTracer), OX_NOWHERE);
 }
