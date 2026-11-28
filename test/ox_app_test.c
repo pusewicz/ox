@@ -150,7 +150,7 @@ static void test_callbacks_receive_the_state_from_init(void) {
   CHECK(ox__app_frame(appstate, SDL_MS_TO_NS(100)) == SDL_APP_CONTINUE);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
   CHECK(recorder.init_calls == 1);
-  CHECK(recorder.update_calls > 0);
+  CHECK(recorder.update_calls == 7);
   CHECK(recorder.draw_calls == 2);
   CHECK(recorder.shutdown_calls == 1);
   CHECK(recorder.wrong_state_calls == 0);

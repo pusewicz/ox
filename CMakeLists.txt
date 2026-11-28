@@ -19,7 +19,6 @@ if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 add_library(ox_options INTERFACE)
-target_compile_features(ox_options INTERFACE c_std_23)
 if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   target_compile_options(ox_options INTERFACE /W4)
 else()
