@@ -62,6 +62,10 @@ before you change the architecture, and do not edit it unless the user asks.
 - Use the types in `include/ox/types.h` (`docs/adr/0002`). `rake lint` rejects
   `int`, `size_t`, `uint32_t` and the other C names. `char`, `bool` and `void`
   are permitted.
+- In public headers, spell attributes with double underscores, for example
+  `[[__nodiscard__]]` and `[[__gnu__::__format__(__printf__, 1, 2)]]`. A Game
+  macro can replace a bare word such as `nodiscard`, but not a reserved name.
+  `.c` files use the bare spelling.
 - Never bypass hooks.
 
 ## Agent skills
