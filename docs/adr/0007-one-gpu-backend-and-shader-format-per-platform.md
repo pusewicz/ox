@@ -2,7 +2,7 @@
 
 The App selects the SDL GPU backend itself: Metal on Apple platforms, Vulkan
 on Linux, and D3D12 on Windows. It requests only the shader format of that
-backend: MSL, SPIR-V or DXIL. D3D12 is always available on Windows, but a
+backend: MSL, SPIR-V or DXBC. D3D12 is always available on Windows, but a
 Vulkan driver is not. Some PCs and virtual machines have no Vulkan driver.
 
 ## Considered options
@@ -14,6 +14,8 @@ Vulkan driver is not. Some PCs and virtual machines have no Vulkan driver.
 
 ## Consequences
 
-- The rendering slice must produce DXIL for Windows.
+- The rendering slice must produce DXBC for Windows. cute_spirv writes HLSL,
+  and `D3DCompile` turns it into DXBC at runtime. DXIL would need DXC, a C++
+  library that ships as a DLL (ADR 0008).
 - The `SDL_GPU_DRIVER` hint cannot select a backend that needs a different
   shader format.

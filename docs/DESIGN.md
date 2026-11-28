@@ -5,87 +5,298 @@ change it without a request.
 
 Reference: the first spike, `ox/` in
 [pusewicz/defendr#345](https://github.com/pusewicz/defendr/pull/345).
+Terms are in `GLOSSARY.md`.
 
 ## 1. Purpose
 
-- What is ox for?
-- Which games must it make easy? Which games is it not for?
-- What does "streamlined" mean here, and what does Cute do that ox will not?
+- ox is a C23 framework for 2D sprite games for one player. defendr is its
+  first game. ox gets a feature only when defendr needs it.
+- ox makes these games easy: 2D sprite games from one screen up to some
+  thousands of moving objects. Pixel art at a fixed game resolution is the main
+  case. High-resolution art works, but ox does not optimize for it. Meshes can
+  draw among sprites.
+- ox is not for 3D games, multiplayer games, or games that need a physics
+  engine.
+- "Streamlined" means three rules:
+  1. There is one way to do each task.
+  2. ox and its games use no C++, except Dear ImGui (ADR 0008).
+  3. The dependencies are SDL3 and single-file C libraries.
+- ox does not have these Cute modules: coroutines, networking, HTTPS, physics,
+  JSON, video encoding, PhysFS and crash reports.
 
 ## 2. Goals and non-goals
 
 ### Goals
 
--
+- Ship defendr. When ox can run defendr, defendr gets ox from this repository,
+  and defendr#345 closes.
+- Run on Linux, macOS, Windows and the web.
+- Hot reload and asset reload in debug builds on desktop.
+- Sharp pixel art at a whole-number game scale.
+- A CPU budget per Frame, measured (section 13).
 
 ### Non-goals
 
--
+- 3D games, networking, ECS, an editor, a scripting language, a physics engine.
+- Mobile and consoles.
+- A stable API before 1.0. A breaking change goes in the changelog.
+- Pixel match with Cute Framework.
+- Archives and mod overlays (ADR 0011).
+- Gamepads, input bindings and text input for the game, until defendr needs
+  them.
 
 ## 3. Principles
 
-- API style (free functions, handles, zero-is-default descriptions, ...).
-- Error model: what fails loudly, what returns a value, what asserts.
-- What the framework owns and what the game owns.
+- API style:
+  - Free functions over global state.
+  - Prefixes: `ox_` for functions, `Ox` for types, `ox__` for internal names.
+  - The scalar types of `ox/types.h`, with `isize` for counts (ADR 0002).
+  - Desc structs where zero means the default.
+  - Handles are `{u32 id}`, with a slot and a generation, for every resource.
+  - SDL is part of the public API. The Game can call SDL for anything that ox
+    does not cover (ADR 0004).
+- Error model:
+  - A programmer error asserts in debug builds. In release builds, the call
+    does nothing and returns zero.
+  - A resource error returns zero or false, and ox logs the reason.
+  - If init fails, ox logs the reason and exits with a non-zero code.
+- ox owns the loop, the Window, the host, input collection, the game state
+  memory and all assets.
+- The game owns its entities, its rules, its actions and press buffers, its
+  animation state, its JSON and its video encoding.
+- All ox calls run on the main thread. ox starts no threads. Only SDL's audio
+  thread runs beside the main thread.
 
 ## 4. Platforms and toolchain
 
-- Target platforms and graphics backends.
-- C standard, compilers, and build system.
-- Dependencies: what is vendored, what is fetched, what is never used.
+- Targets: Linux x86_64, macOS arm64, Windows x64 (clang-cl) and the web
+  (Emscripten).
+- C23 on GCC 15+, Clang 20+ and clang-cl, built with CMake (ADR 0001).
+- Graphics: SDL_GPU only (ADR 0009).
+  - One backend for each platform (ADR 0007): Vulkan on Linux, D3D12 on
+    Windows, Metal on macOS.
+  - The web waits for SDL's WebGPU backend.
+- Dependencies:
+  - SDL3 comes through FetchContent, from a release zip with a SHA256.
+  - These are vendored in `vendor/`: cute_spirv with ckit, which it needs,
+    cute_aseprite, stb_truetype, stb_vorbis, and Dear ImGui with dcimgui.
+  - Never used: PhysFS (ADR 0011), sokol, Asyncify for the loop (ADR 0003), and
+    C++ outside ImGui.
+- A game gets ox through FetchContent at a pinned commit.
+  `FETCHCONTENT_SOURCE_DIR_OX` points to a local clone for local work.
+- License: zlib.
 
 ## 5. Architecture
 
-- Modules and how they depend on each other.
-- Public header layout and the boundary between public and private code.
-- Static or shared library; hot reload of game code.
+- Public headers:
+  - `ox.h` is the main header.
+  - `ox/types.h` has the scalar types (ADR 0002).
+  - `ox/math.h` has the math (section 12).
+  - `ox/main.h` defines the four SDL callbacks in the Game's file. Each one
+    forwards to a public ox function (ADR 0006).
+  - `ox/version.h` is a generated include.
+- Private headers are in `src/`.
+- The public headers include SDL, and the API uses SDL types directly
+  (ADR 0004).
+- The game defines one function that returns its desc. ox supplies the host.
+- A CMake function builds a game in two forms:
+  - Hot-reload builds: a host and a game library, with a shared libox.
+  - All other builds: one executable.
+- Build types:
+  - Debug: asserts, the debug UI, and hot reload on desktop.
+  - Release: optimized, with none of these.
+- `OX_DEBUG_UI` is 0 or 1. The game puts its debug UI code in
+  `#if OX_DEBUG_UI`.
 
 ## 6. Frame and main loop
 
-- Who owns the loop: the game or the framework?
-- Fixed or variable time step; interpolation.
-- The order of input, update, and render in one frame.
+- ox owns the loop and runs it through SDL's main callbacks (ADR 0003,
+  ADR 0006).
+- Game callbacks:
+  - `init`, `event`, `update`, `draw` and `quit`, plus an optional `reload`.
+  - `event` gets each new SDL event.
+  - A Window close calls `quit`.
+  - The game can ask to stop with `ox_quit()`.
+- Time step (ADR 0005):
+  - Updates have a fixed length. `update_hz` is in the desc, and the default
+    is 60.
+  - ox snaps the Frame time to whole Updates within 2 ms.
+  - One Frame is limited to 0.25 s. After a long stop, the game slows down. It
+    does not run a burst of Updates.
+  - `draw` gets the interpolation factor from `ox_alpha()`. The game gets no
+    variable delta.
+- One Frame:
+  1. ox clears the frame arena.
+  2. ox collects events and gives them to ImGui and to `event`.
+  3. ox starts the ImGui frame.
+  4. ox runs zero or more Updates. Each Update sees the input since the
+     previous Update. Input is hidden when ImGui wants it.
+  5. ox calls `draw`.
+  6. ox renders the queue and scales the game canvas to the Window.
+  7. ox renders ImGui and presents.
+- `ImGui_` calls run only in `draw`. A Frame has zero or more Updates but one
+  ImGui frame.
+- Hot reload:
+  - The host loads the new game library between Frames.
+  - The game state stays if its size is the same. If the size changed, ox calls
+    `quit` and then `init`.
+  - `reload` runs before the next Update.
 
 ## 7. Memory
 
-- Allocators, arenas, and lifetimes.
-- Handles and resource ownership.
+- Arenas and pools reserve virtual memory and commit as they grow (ADR 0010).
+  - They never move, and the desc has no pool sizes.
+  - Each push is zeroed and aligned to `max_align_t`.
+  - The position can be saved and restored for scratch use.
+  - The frame arena clears at the start of each Frame.
+- `OxAllocator` has two levels:
+  - `alloc`, `realloc` and `free` serve SDL, the vendored libraries and small
+    data.
+  - `reserve`, `commit`, `decommit` and `release` serve arenas and pools.
+  - A zero field means the default: SDL's allocator, or OS virtual memory. On
+    the web, `reserve` uses malloc.
+  - A test can make either level fail. A tracker can wrap both.
+  - The allocator is not in the desc. ox installs it before any SDL call, from
+    code that is not in the game library. Where it does this is open
+    (section 14).
+- ox allocates the game state, zeroed, from a size in the desc, and gives it to
+  each callback.
+- An asset lives from its first load until quit. A second load of the same path
+  returns the same handle.
 
 ## 8. Rendering
 
-- Draw API and state model.
-- Sprites, atlases, text, shapes, canvases, shaders.
-- Batching and sorting.
+- A draw adds a command to the queue. A render runs the queue into a canvas.
+- There is one stack of `OxDraw` state, with push and pop.
+- The queue sorts by layer, then by sequence.
+- Batching is lean (ADR 0012):
+  - Unchanged binds, pushes and scissors are skipped.
+  - A u64 batch id makes the batch test one compare.
+  - A Frame has one map and one copy pass.
+- 2D drawing:
+  - Instanced quads of about 40 B, from atlas pages.
+  - Atlas frames are trimmed. A full page starts a new page.
+  - The sampler is nearest-only, and alpha is premultiplied.
+  - Blend modes: alpha, replace and max alpha.
+- Draw calls: rect, triangle, canvas, sprite, 9-slice, text and mesh. Lines,
+  circles and SDF shapes wait until defendr needs them.
+- Canvases are RGBA8 or RGBA32F, with optional depth. Readback is asynchronous.
+- The blend modes, canvas formats, readback and draw calls come from the
+  spike. When ox runs defendr, each one that defendr does not use goes.
+- Meshes:
+  - The game makes a mesh once, from vertices with a position and a normal.
+  - It draws the mesh with a transform, a 3D camera and depth.
+  - A mesh sorts with the sprites by layer.
+  - No UVs, built-in shapes, lighting or model files.
+- Shaders:
+  - A `.shd` file holds `vec4 shader(vec4 color, Fragment frag)`.
+  - cute_spirv compiles it at runtime in all builds: to SPIR-V, to MSL, or to
+    HLSL that `D3DCompile` turns into DXBC (ADR 0007). The web will need WGSL.
+- Text:
+  - TTF through stb_truetype, as 1-bit glyphs at whole pixel sizes.
+  - Ascent, descent and line gap come from the font. Kerning applies when the
+    font has it.
+  - There is no padding in layout.
+- Sheets:
+  - Frames with durations.
+  - Animations in all three Aseprite directions.
+  - Slices with keys, 9-slice centres and pivots.
+  - Sheet layers by name.
+- Animation: a pure function from sheet, animation and game time gives the
+  frame. Sprites, with their playback state, live in the game state.
+- Window:
+  - The game resolution is scaled by the game scale. The bars are black, and ox
+    uses pixel sizes on high-DPI screens.
+  - The desc has the title and the start scale.
+  - The Window is resizable. `ox_set_fullscreen(bool)` toggles fullscreen.
 
 ## 9. Input
 
-- Keyboard, mouse, gamepad, text input.
-- Actions and bindings, or raw state only?
+- Raw state only: the keyboard by `SDL_Scancode`, and the mouse.
+- "Pressed" means pressed since the previous Update. A Frame with two Updates
+  shows a press only in the first Update.
+- When ImGui wants the mouse or the keyboard, the game reads no state from that
+  device.
 
 ## 10. Audio
 
--
+- Sounds play on SDL3 audio streams, and SDL mixes them. WAV loads through SDL,
+  and OGG through stb_vorbis.
+- Sounds have a volume and a pan, and can be checked for whether they still
+  play.
+- There is one music, with loop, crossfade, stop and play time.
+- There is a master volume.
+- No 3D sound.
 
 ## 11. Assets
 
-- Formats (images, Aseprite, fonts, sounds).
-- Loading, caching, and hot reload of assets.
+- ox loads `.ase`, `.ttf`, `.wav`, `.ogg` and `.shd` source files at runtime.
+  There is no bake step. Assets are cached by path.
+- Files go through SDL3 behind a thin layer (ADR 0011):
+  - an asset directory, which is read-only
+  - a save directory
+  - no `..` in paths
+- Asset reload in debug builds on desktop:
+  - ox checks the modification times of loaded assets with `SDL_GetPathInfo`,
+    a few files each Frame.
+  - It reloads changed sheets, fonts, sounds and shaders in place, so handles
+    stay valid.
+  - A failed reload keeps the old asset and logs the reason.
+- The web build packs the same files.
 
 ## 12. Other subsystems
 
-- Math, collision, random, time, logging, files, UI and debug tools.
+- Math is in `ox/math.h`, not in `ox.h`, as inline functions with `_Generic`
+  overloads. It includes AABB, point and ray tests, xorshift random numbers and
+  an FNV hash.
+- The game and ox log through `SDL_Log` (ADR 0004).
+- The debug UI is an optional module that wraps Dear ImGui through dcimgui
+  (ADR 0008).
 
 ## 13. Verification
 
-- Unit tests: what we test and how.
-- Rendering tests: screenshot comparison, headless GPU.
-- Sanitizers, static analysis, fuzzing.
-- Performance budgets and how we measure them.
+- ox is written again here, test first, one module at a time, with the spike as
+  a reference.
+- Unit tests use one small harness header of ox's own. There is no test
+  framework.
+- Rendering tests run in CI with no GPU:
+  - Linux: lavapipe, with `SDL_VIDEO_DRIVER=offscreen`.
+  - Windows: D3D12 on WARP.
+  - macOS: Metal. The test waits for its fences before it exits.
+  - lavapipe makes the reference images. All backends compare with them at ±1
+    per channel.
+- The web CI builds and tests all modules that do not need the GPU.
+- Sanitizers: ASan and UBSan. Arenas poison their unused space under ASan.
+- No fuzzing, because the game ships its own assets.
+- Performance:
+  - `rake bench` runs a benchmark scene in Release on the owner's computer.
+  - CI has no performance gate.
+  - The first budget is 0.33 ms of CPU per Frame for defendr's busiest scene.
 
 ## 14. Open questions
 
--
+- When SDL ships the SDL_GPU WebGPU backend, and whether device creation still
+  needs Asyncify then.
+- Where ox installs the allocator under ADR 0006. This depends on whether SDL
+  allocates before `SDL_AppInit`.
+- The reserve sizes for arenas and pools on the web.
+- How the modules depend on each other.
+- Whether ±1 per channel is enough across lavapipe, WARP and Metal.
 
 ## 15. Decisions
 
-ADRs are in `docs/adr/`.
+ADRs are in `docs/adr/`:
+
+- 0001: C23 on GCC, Clang and clang-cl; no MSVC cl.
+- 0002: Bare scalar types in the public API; signed isize as the default
+  integer.
+- 0003: ox owns the main loop through SDL main callbacks.
+- 0004: SDL is part of the public API.
+- 0005: Fixed-length Updates and one draw each Frame.
+- 0006: SDL callbacks forward to public ox functions.
+- 0007: One GPU backend and one shader format for each platform.
+- 0008: Dear ImGui is the only C++.
+- 0009: SDL_GPU is the only graphics API.
+- 0010: Arenas and pools reserve virtual memory.
+- 0011: SDL3 file I/O, not PhysFS.
+- 0012: Lean batches, not vertex pulling.
