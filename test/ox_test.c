@@ -1,19 +1,9 @@
 #include "ox.h"
 
-#include <inttypes.h>
+#include "check.h"
+
 #include <stdio.h>
 #include <string.h>
-
-static isize failures = 0;
-
-static void check(bool condition, const char *expression, const char *file, i32 line) {
-  if (condition)
-    return;
-  fprintf(stderr, "%s:%" PRId32 ": check failed: %s\n", file, line, expression);
-  failures++;
-}
-
-#define CHECK(expression) check((expression), #expression, __FILE__, __LINE__)
 
 static void test_version_string_matches_project_version(void) {
   CHECK(strcmp(OX_VERSION_STRING, OX_TEST_PROJECT_VERSION) == 0);

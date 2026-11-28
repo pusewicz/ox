@@ -2,6 +2,9 @@ require "open3"
 
 $stdout.sync = true
 
+ENV.delete("CPATH")
+ENV.delete("C_INCLUDE_PATH")
+
 C_GLOB = "{include,src,test}/**/*.{c,h}"
 LINT_FAIL_GLOB = "test/lint_fail/*.c"
 CLANG_TIDY = %w[clang-tidy --quiet --experimental-custom-checks -p build/debug].freeze

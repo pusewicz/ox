@@ -7,6 +7,33 @@ target_compile_definitions(ox_test PRIVATE
 target_link_libraries(ox_test PRIVATE ox ox_options)
 add_test(NAME ox_test COMMAND ox_test)
 
+if(NOT EMSCRIPTEN)
+  add_executable(ox_app_test ox_app_test.c)
+  set_target_properties(ox_app_test PROPERTIES
+    C_EXTENSIONS OFF
+    COMPILE_WARNING_AS_ERROR ON)
+  target_include_directories(ox_app_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(ox_app_test PRIVATE ox ox_options)
+  add_test(NAME ox_app_test COMMAND ox_app_test)
+
+  foreach(program quit fail)
+    add_executable(ox_program_${program} programs/${program}.c)
+    set_target_properties(ox_program_${program} PROPERTIES
+      C_EXTENSIONS OFF
+      COMPILE_WARNING_AS_ERROR ON)
+    target_link_libraries(ox_program_${program} PRIVATE ox ox_options)
+  endforeach()
+  add_test(NAME ox_program_quit_exits_with_0 COMMAND ox_program_quit)
+  add_test(NAME ox_program_fail_exits_with_1
+    COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:ox_program_fail> -DEXPECTED=1
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_exit.cmake)
+
+  set_tests_properties(ox_app_test ox_program_quit_exits_with_0 ox_program_fail_exits_with_1
+    PROPERTIES
+      ENVIRONMENT "SDL_ASSERT=abort;ASAN_OPTIONS=exitcode=99;LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp:print_suppressions=0"
+      TIMEOUT 60)
+endif()
+
 function(ox_add_compile_fail name pattern)
   add_library(ox_compile_fail_${name} OBJECT EXCLUDE_FROM_ALL
     compile_fail/${name}.c)

@@ -15,6 +15,11 @@ concurrency:
 
 env:
   LLVM_LINT: 23.1.6
+  SDL_BUILD_PACKAGES: >-
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev
+    libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev
+    libdrm-dev libgbm-dev
+  GPU_TEST_PACKAGES: mesa-vulkan-drivers libvulkan1 xvfb xauth
 
 jobs:
   lint:
@@ -26,6 +31,11 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
+      - name: Install SDL build packages
+        run: |
+          sudo apt-get update
+          read -ra packages <<< "$SDL_BUILD_PACKAGES"
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Install LLVM
         run: |
           mkdir -p "$RUNNER_TEMP/llvm"
@@ -49,6 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: lukka/get-cmake@v4.5.1
+      - name: Install SDL build packages
+        shell: bash
+        run: |
+          apt-get update
+          read -ra packages <<< "$SDL_BUILD_PACKAGES $GPU_TEST_PACKAGES"
+          apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Build and test
         env:
           CC: gcc
@@ -56,7 +72,8 @@ jobs:
           for preset in debug sanitize release; do
             cmake --preset "$preset"
             cmake --build --preset "$preset"
-            ctest --preset "$preset"
+            xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset "$preset"
+            rm -rf "build/$preset"
           done
 
   linux-clang:
@@ -69,6 +86,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: lukka/get-cmake@v4.5.1
+      - name: Install SDL build packages
+        run: |
+          sudo apt-get update
+          read -ra packages <<< "$SDL_BUILD_PACKAGES $GPU_TEST_PACKAGES"
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Install LLVM
         env:
           LLVM: ${{ matrix.llvm }}
@@ -84,7 +106,8 @@ jobs:
           for preset in debug sanitize release; do
             cmake --preset "$preset"
             cmake --build --preset "$preset"
-            ctest --preset "$preset"
+            xvfb-run -a -s "-screen 0 1280x720x24" ctest --preset "$preset"
+            rm -rf "build/$preset"
           done
 
   macos:
@@ -130,6 +153,7 @@ jobs:
         shell: pwsh
         env:
           CC: clang-cl
+          CXX: clang-cl
         run: |
           clang-cl --version
           foreach ($preset in "debug", "release") {

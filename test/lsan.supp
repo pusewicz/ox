@@ -1,0 +1,10 @@
+leak:libvulkan.so
+leak:libvulkan_lvp.so
+leak:libgallium
+leak:libLLVM
+leak:libX11.so
+leak:libxcb.so
+leak:libdbus-1.so
+leak:X11_InitIM
+leak:X11_GetGlobalContentScale
+leak:VULKAN_INTERNAL_DeterminePhysicalDevice
