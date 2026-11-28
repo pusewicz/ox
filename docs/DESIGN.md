@@ -216,9 +216,13 @@ Terms are in `GLOSSARY.md`.
     uses pixel sizes on high-DPI screens.
   - The desc has the title, `width` and `height` in window coordinates, and
     `OxWindowFlags`: `OX_WINDOW_RESIZABLE`, `OX_WINDOW_CENTERED`,
-    `OX_WINDOW_FULLSCREEN` and `OX_WINDOW_BORDERLESS`.
+    `OX_WINDOW_FULLSCREEN`, `OX_WINDOW_BORDERLESS` and `OX_WINDOW_HIDDEN`.
   - A zero size gives 1280 × 720. Zero flags give a plain Window: fixed size,
-    at a position that the OS selects, not fullscreen, with a border.
+    at a position that the OS selects, not fullscreen, with a border, and
+    visible.
+  - `OX_WINDOW_HIDDEN` runs the App with a hidden Window, for example in tests.
+    Vulkan gives no swapchain image to a hidden Window, so the App draws
+    nothing there.
   - `ox_set_fullscreen(bool)` changes fullscreen while the game runs.
 
 ## 9. Input
