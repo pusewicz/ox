@@ -21,7 +21,8 @@ typedef struct OxAppDesc {
   bool resizable, fullscreen, hidden;
   SDL_GPUPresentMode present_mode;
   i32 update_hz;
-  void *(*init)(void);
+  isize state_size;
+  void (*init)(void *state);
   void (*event)(void *state, const SDL_Event *event);
   void (*update)(void *state);
   void (*draw)(void *state);

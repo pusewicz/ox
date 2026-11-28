@@ -68,7 +68,13 @@ static void test_each_present_mode_gives_a_working_app(void) {
   }
 }
 
+typedef struct GameState {
+  u8 bytes[64];
+} GameState;
+
 typedef struct Recorder {
+  void *state;
+  bool state_was_zeroed;
   i32 init_calls;
   i32 update_calls;
   i32 draw_calls;
@@ -92,13 +98,16 @@ static void record_order(char step) {
 }
 
 static void record_state(void *state) {
-  if (state != &recorder)
+  if (state != recorder.state)
     recorder.wrong_state_calls++;
 }
 
-static void *record_init(void) {
+static void record_init(void *state) {
   recorder.init_calls++;
-  return &recorder;
+  recorder.state = state;
+  const GameState zeroed = {};
+  if (state != nullptr)
+    recorder.state_was_zeroed = SDL_memcmp(state, &zeroed, sizeof zeroed) == 0;
 }
 
 static void record_update(void *state) {
@@ -134,6 +143,7 @@ static OxAppDesc recording_desc(void) {
   recorder = (Recorder){};
   return (OxAppDesc){
       .hidden = true,
+      .state_size = ox_sizeof(GameState),
       .init = record_init,
       .event = record_event,
       .update = record_update,
@@ -142,10 +152,12 @@ static OxAppDesc recording_desc(void) {
   };
 }
 
-static void test_callbacks_receive_the_state_from_init(void) {
+static void test_init_gets_a_zeroed_game_state_that_each_callback_receives(void) {
   CHECK(ox_sdl_app_init(&appstate, recording_desc()) == SDL_APP_CONTINUE);
   CHECK(recorder.init_calls == 1);
-  CHECK(appstate == &recorder);
+  CHECK(recorder.state != nullptr);
+  CHECK(recorder.state_was_zeroed);
+  CHECK(appstate == recorder.state);
   CHECK(ox__app_frame(appstate, 0) == SDL_APP_CONTINUE);
   CHECK(ox__app_frame(appstate, SDL_MS_TO_NS(100)) == SDL_APP_CONTINUE);
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
@@ -154,6 +166,17 @@ static void test_callbacks_receive_the_state_from_init(void) {
   CHECK(recorder.draw_calls == 2);
   CHECK(recorder.shutdown_calls == 1);
   CHECK(recorder.wrong_state_calls == 0);
+}
+
+static void test_a_zero_state_size_gives_no_game_state(void) {
+  OxAppDesc desc = recording_desc();
+  desc.state_size = 0;
+  recorder.state = &recorder;
+  CHECK(ox_sdl_app_init(&appstate, desc) == SDL_APP_CONTINUE);
+  CHECK(recorder.init_calls == 1);
+  CHECK(recorder.state == nullptr);
+  CHECK(appstate == nullptr);
+  ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
 }
 
 static void test_an_app_without_callbacks_runs(void) {
@@ -223,9 +246,9 @@ static void fail_in_update(void *state) {
   ox_fail("broken %d", 7);
 }
 
-static void *fail_in_init(void) {
+static void fail_in_init(void *state) {
   ox_fail("no save file");
-  return record_init();
+  record_init(state);
 }
 
 typedef struct LogRecord {
@@ -393,7 +416,8 @@ int main(void) {
   test_desc_fields_set_the_window_and_the_app_metadata();
   test_fullscreen_asks_for_a_fullscreen_window();
   test_each_present_mode_gives_a_working_app();
-  test_callbacks_receive_the_state_from_init();
+  test_init_gets_a_zeroed_game_state_that_each_callback_receives();
+  test_a_zero_state_size_gives_no_game_state();
   test_an_app_without_callbacks_runs();
   test_the_first_frame_runs_one_update();
   test_frames_run_updates_for_the_elapsed_time_up_to_a_quarter_second();

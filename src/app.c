@@ -90,8 +90,10 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   SDL_assert(!app.created && SDL_IsMainThread());
   SDL_assert(desc.width >= 0 && desc.height >= 0);
   SDL_assert(desc.update_hz >= 0 && desc.update_hz <= max_update_hz);
+  SDL_assert(desc.state_size >= 0);
   app.created = true;
   app.desc = desc;
+  *appstate = nullptr;
   app.update_hz =
       desc.update_hz > 0 && desc.update_hz <= max_update_hz ? desc.update_hz : default_update_hz;
   app.update_ns = ns_per_second / (u64)app.update_hz;
@@ -135,8 +137,13 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
                                      present_mode))
     return fail_start("set the swapchain parameters");
 
+  if (desc.state_size > 0) {
+    *appstate = SDL_calloc(1, (usize)desc.state_size);
+    if (*appstate == nullptr)
+      return fail_start("allocate the Game state");
+  }
   if (desc.init != nullptr)
-    *appstate = desc.init();
+    desc.init(*appstate);
   app.init_ran = true;
   return app_result();
 }
@@ -223,6 +230,7 @@ void ox_sdl_app_quit(void *appstate, [[maybe_unused]] SDL_AppResult result) {
     SDL_DestroyWindow(app.window);
   if (app.video)
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
+  SDL_free(appstate);
   SDL_DestroyMutex(app.lock);
   app = (App){};
 }
