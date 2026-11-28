@@ -13,6 +13,17 @@ static constexpr bool gpu_debug = false;
 static constexpr bool gpu_debug = true;
 #endif
 
+#ifdef SDL_PLATFORM_APPLE
+static constexpr SDL_GPUShaderFormat gpu_format = SDL_GPU_SHADERFORMAT_MSL;
+static constexpr char gpu_driver[] = "metal";
+#elifdef SDL_PLATFORM_WINDOWS
+static constexpr SDL_GPUShaderFormat gpu_format = SDL_GPU_SHADERFORMAT_DXBC;
+static constexpr char gpu_driver[] = "direct3d12";
+#else
+static constexpr SDL_GPUShaderFormat gpu_format = SDL_GPU_SHADERFORMAT_SPIRV;
+static constexpr char gpu_driver[] = "vulkan";
+#endif
+
 typedef struct App {
   u64 update_ns;
   u64 previous_ns;
@@ -121,9 +132,7 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   if (app.window == nullptr)
     return fail_start("create the window");
 
-  app.gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL |
-                                    SDL_GPU_SHADERFORMAT_MSL,
-                                gpu_debug, nullptr);
+  app.gpu = SDL_CreateGPUDevice(gpu_format, gpu_debug, gpu_driver);
   if (app.gpu == nullptr)
     return fail_start("create the GPU device");
 

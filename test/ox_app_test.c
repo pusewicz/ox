@@ -24,6 +24,19 @@ static void test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device(
   ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
 }
 
+static void test_the_app_uses_the_gpu_backend_of_the_platform(void) {
+#ifdef SDL_PLATFORM_APPLE
+  const char *expected = "metal";
+#elifdef SDL_PLATFORM_WINDOWS
+  const char *expected = "direct3d12";
+#else
+  const char *expected = "vulkan";
+#endif
+  CHECK(ox_sdl_app_init(&appstate, (OxAppDesc){.hidden = true}) == SDL_APP_CONTINUE);
+  CHECK(strcmp(SDL_GetGPUDeviceDriver(ox_gpu()), expected) == 0);
+  ox_sdl_app_quit(appstate, SDL_APP_SUCCESS);
+}
+
 static void test_desc_fields_set_the_window_and_the_app_metadata(void) {
   CHECK(ox_sdl_app_init(&appstate, (OxAppDesc){
                                        .title = "Defendr",
@@ -413,6 +426,7 @@ int main(void) {
     return 1;
   }
   test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device();
+  test_the_app_uses_the_gpu_backend_of_the_platform();
   test_desc_fields_set_the_window_and_the_app_metadata();
   test_fullscreen_asks_for_a_fullscreen_window();
   test_each_present_mode_gives_a_working_app();
