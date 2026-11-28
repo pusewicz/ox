@@ -385,6 +385,10 @@ static void test_wrong_use_fails_an_assertion(void) {
 
 int main(void) {
   SDL_SetMainReady();
+  if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+    fprintf(stderr, "SDL video: %s\n", SDL_GetError());
+    return 1;
+  }
   test_defaults_give_a_1280_by_720_window_titled_ox_with_a_gpu_device();
   test_desc_fields_set_the_window_and_the_app_metadata();
   test_fullscreen_asks_for_a_fullscreen_window();
@@ -405,5 +409,6 @@ int main(void) {
 #if SDL_ASSERT_LEVEL >= 2
   test_wrong_use_fails_an_assertion();
 #endif
+  SDL_QuitSubSystem(SDL_INIT_VIDEO);
   return failures == 0 ? 0 : 1;
 }

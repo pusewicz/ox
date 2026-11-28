@@ -92,6 +92,9 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
   SDL_assert(desc.update_hz >= 0 && desc.update_hz <= max_update_hz);
   app.created = true;
   app.desc = desc;
+  app.update_hz =
+      desc.update_hz > 0 && desc.update_hz <= max_update_hz ? desc.update_hz : default_update_hz;
+  app.update_ns = ns_per_second / (u64)app.update_hz;
   const char *title = desc.title != nullptr ? desc.title : "ox";
   if (!SDL_SetAppMetadata(title, nullptr, desc.identifier))
     return fail_start("set the app metadata");
@@ -132,9 +135,6 @@ SDL_AppResult ox_sdl_app_init(void **appstate, OxAppDesc desc) {
                                      present_mode))
     return fail_start("set the swapchain parameters");
 
-  app.update_hz =
-      desc.update_hz > 0 && desc.update_hz <= max_update_hz ? desc.update_hz : default_update_hz;
-  app.update_ns = ns_per_second / (u64)app.update_hz;
   if (desc.init != nullptr)
     *appstate = desc.init();
   app.init_ran = true;
